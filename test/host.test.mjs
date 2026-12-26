@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile, utimes, lstat, readFile, stat, symlink, rm, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { apply } from '../index.js'
+import { apply, runAutoCleanCheck } from '../index.js'
 
 const base = await mkdtemp(join(tmpdir(), 'dsh-storage-cleaner-'))
 const HOME = join(base, 'home')
@@ -108,7 +108,7 @@ try {
   assert.equal(scan.body.ok, true)
   assert.ok(scan.body.value.disk, 'disk usage should be available')
   const byId = new Map(scan.body.value.categories.map((category) => [category.id, category]))
-  assert.equal(scan.body.value.categories.length, 20)
+  assert.equal(scan.body.value.categories.length, 28)
   assert.equal(byId.get('dsh-request-cache').bytes, 4096)
   assert.equal(byId.get('dsh-request-cache').defaultSelected, true)
   assert.equal(byId.get('dsh-temp').ageDays, 7)
@@ -151,7 +151,9 @@ try {
   // Safe cache clear removes contents but keeps the directory.
   const clearCache = await post('clear', { ids: ['dsh-request-cache'] })
   assert.equal(clearCache.status, 200)
-  assert.deepEqual(clearCache.body.value.results, [{ id: 'dsh-request-cache', ok: true }])
+  assert.equal(clearCache.body.value.results[0].id, 'dsh-request-cache')
+  assert.equal(clearCache.body.value.results[0].ok, true)
+  assert.equal(clearCache.body.value.results[0].dryRun, false)
   await assert.rejects(lstat(join(DSH_HOME, 'cache', 'attachments', 'request-images', 'one.bin')), /ENOENT/)
   assert.equal((await stat(join(DSH_HOME, 'cache'))).isDirectory(), true)
 
@@ -178,6 +180,65 @@ try {
     assert.equal(await readFile(join(OUTSIDE, 'precious.txt'), 'utf8'), 'do not delete')
   }
 
+
+  // Dry-run reports what would be freed without deleting anything.
+  await put(join(DSH_HOME, 'cache', 'attachments', 'request-images', 'dry.bin'), Buffer.alloc(1024))
+  const dry = await post('clear', { ids: ['dsh-request-cache'], dryRun: true })
+  assert.equal(dry.status, 200)
+  assert.equal(dry.body.value.results[0].dryRun, true)
+  assert.equal(dry.body.value.results[0].reclaimed, 1024)
+  assert.equal((await lstat(join(DSH_HOME, 'cache', 'attachments', 'request-images', 'dry.bin'))).size, 1024)
+
+  // Settings validate input and persist.
+  const settingsDefault = await post('settings', {})
+  assert.equal(settingsDefault.body.value.settings.ageDays, 7)
+  assert.equal(settingsDefault.body.value.settings.trashCaution, true)
+  const settingsBad = await post('settings', { settings: { ageDays: 0 } })
+  assert.equal(settingsBad.status, 400)
+  assert.equal(settingsBad.body.error.code, 'bad-request')
+  const settingsSaved = await post('settings', { settings: { ageDays: 5, trashRetentionDays: 10 } })
+  assert.equal(settingsSaved.body.value.settings.ageDays, 5)
+  assert.equal(settingsSaved.body.value.settings.trashRetentionDays, 10)
+
+  // Caution items move to the recycle bin, can be restored, and conflicts are kept.
+  await put(join(HOME, '.cache', 'ms-playwright', 'browser.bin'), Buffer.alloc(2048))
+  const trashClear = await post('clear', { ids: ['playwright'] })
+  const trashResult = trashClear.body.value.results[0]
+  assert.equal(trashResult.ok, true)
+  assert.ok(trashResult.trashId)
+  assert.equal(trashResult.moved, 2048)
+  await assert.rejects(lstat(join(HOME, '.cache', 'ms-playwright', 'browser.bin')), /ENOENT/)
+  const trashList = await post('trash', { action: 'list' })
+  assert.equal(trashList.body.value.entries.length, 1)
+  assert.equal(trashList.body.value.entries[0].id, trashResult.trashId)
+  assert.equal(trashList.body.value.entries[0].bytes, 2048)
+  await put(join(HOME, '.cache', 'ms-playwright', 'browser.bin'), 'conflict')
+  const restoreConflict = await post('trash', { action: 'restore', entryId: trashResult.trashId })
+  assert.equal(restoreConflict.body.value.restored.length, 0)
+  assert.equal(restoreConflict.body.value.failed.length, 1)
+  assert.equal(restoreConflict.body.value.entries.length, 1)
+  assert.equal(await readFile(join(HOME, '.cache', 'ms-playwright', 'browser.bin'), 'utf8'), 'conflict')
+  await rm(join(HOME, '.cache', 'ms-playwright', 'browser.bin'))
+  const restored = await post('trash', { action: 'restore', entryId: trashResult.trashId })
+  assert.equal(restored.body.value.restored.length, 1)
+  assert.equal(restored.body.value.entries.length, 0)
+  assert.equal((await lstat(join(HOME, '.cache', 'ms-playwright', 'browser.bin'))).size, 2048)
+
+  // Emptying the recycle bin removes moved entries.
+  await put(join(HOME, '.cache', 'ms-playwright', 'browser2.bin'), Buffer.alloc(512))
+  const trashClear2 = await post('clear', { ids: ['playwright'] })
+  const empty = await post('trash', { action: 'empty', entryId: trashClear2.body.value.results[0].trashId })
+  assert.equal(empty.body.value.removed, 1)
+  assert.equal(empty.body.value.entries.length, 0)
+
+  // History records manual runs, can be listed, and can be cleared without losing stats.
+  const history = await post('history', { action: 'list' })
+  assert.ok(history.body.value.entries.length > 0)
+  assert.ok(history.body.value.stats.runs > 0)
+  const historyCleared = await post('history', { action: 'clear' })
+  assert.equal(historyCleared.body.value.entries.length, 0)
+  assert.equal(historyCleared.body.value.stats.runs, history.body.value.stats.runs)
+
   // Critical DSH data is untouched.
   assert.equal(await readFile(join(DSH_HOME, 'sessions', 'session.jsonl'), 'utf8'), 'sessions must survive')
   assert.equal(await readFile(join(DSH_HOME, 'attachments', 'a.bin'), 'utf8'), 'attachments must survive')
@@ -185,6 +246,21 @@ try {
     await readFile(join(DSH_HOME, 'storages', 'sessions', 'x.json'), 'utf8'),
     'sessions storage must survive',
   )
+
+
+  // Automatic cleanup stays inert until enabled.
+  const autoDisabled = await runAutoCleanCheck()
+  assert.equal(autoDisabled, null)
+  const autoSettings = await post('settings', {
+    settings: {
+      autoClean: { enabled: true, thresholdPercent: 0, intervalMinutes: 5, minCategoryMB: 0 },
+    },
+  })
+  assert.equal(autoSettings.status, 200)
+  const autoRun = await runAutoCleanCheck(Date.now())
+  assert.ok(autoRun && Array.isArray(autoRun.results))
+  const autoHistory = await post('history', { action: 'list' })
+  assert.equal(autoHistory.body.value.entries[0].trigger, 'auto')
 
   console.log(
     'host tests passed; categories:',

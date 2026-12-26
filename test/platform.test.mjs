@@ -4,7 +4,7 @@ import { definitions, resolveRoots } from '../index.js'
 function byId(platform, env, home) {
   const roots = resolveRoots({ platform, env, home })
   const map = new Map(definitions(roots).map((def) => [def.id, def]))
-  assert.equal(map.size, 20)
+  assert.equal(map.size, 28)
   return map
 }
 
@@ -31,6 +31,11 @@ function targetPath(def) {
     'chrome-cache': '/home/tester/.cache/google-chrome-for-testing-headless',
     'billion-log': '/home/tester/.local/state/billion-context/bili.log.archive',
     playwright: '/home/tester/.cache/ms-playwright',
+    'bun-cache': '/home/tester/.bun/install/cache',
+    'yarn-cache': '/home/tester/.cache/yarn',
+    'go-cache': '/home/tester/go/pkg/mod',
+    'pip-cache': '/home/tester/.cache/pip',
+    'maven-repo': '/home/tester/.m2/repository',
   }
   for (const [id, path] of Object.entries(expected)) {
     assert.equal(targetPath(map.get(id)), path, `linux ${id}`)
@@ -88,6 +93,11 @@ function targetPath(def) {
     'chrome-cache': '/Users/tester/Library/Caches/google-chrome-for-testing-headless',
     'billion-log': '/Users/tester/.local/state/billion-context/bili.log.archive',
     playwright: '/Users/tester/Library/Caches/ms-playwright',
+    'bun-cache': '/Users/tester/.bun/install/cache',
+    'yarn-cache': '/Users/tester/Library/Caches/Yarn',
+    'go-cache': '/Users/tester/go/pkg/mod',
+    'pip-cache': '/Users/tester/Library/Caches/pip',
+    'maven-repo': '/Users/tester/.m2/repository',
   }
   for (const [id, path] of Object.entries(expected)) {
     assert.equal(targetPath(map.get(id)), path, `darwin ${id}`)
@@ -119,6 +129,11 @@ function targetPath(def) {
     'chrome-cache': `${local}\\google-chrome-for-testing-headless`,
     'billion-log': 'C:\\Users\\tester\\.local\\state\\billion-context\\bili.log.archive',
     playwright: `${local}\\ms-playwright`,
+    'bun-cache': 'C:\\Users\\tester\\.bun\\install\\cache',
+    'yarn-cache': `${local}\\Yarn\\Cache`,
+    'go-cache': 'C:\\Users\\tester\\go\\pkg\\mod',
+    'pip-cache': `${local}\\pip\\Cache`,
+    'maven-repo': 'C:\\Users\\tester\\.m2\\repository',
   }
   for (const [id, path] of Object.entries(expected)) {
     assert.equal(targetPath(map.get(id)), path, `win32 ${id}`)

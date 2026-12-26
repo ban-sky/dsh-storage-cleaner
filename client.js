@@ -27,21 +27,319 @@ window.__ModuleLoader__.load({
     const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
     const ERROR_KEYS = {
-      'bad-request': 'error.badRequest',
-      'unknown-category': 'error.unknownCategory',
-      'scan-failed': 'error.scanFailed',
-      'clear-failed': 'error.clearFailed',
-      refused: 'error.refused',
-      'outside-root': 'error.outsideRoot',
-      aborted: 'error.aborted',
-      unauthorized: 'error.unauthorized',
-      malformed: 'error.malformed',
-      connection: 'error.connection',
+      'bad-request': 'errorBadRequest',
+      'unknown-category': 'errorUnknownCategory',
+      'scan-failed': 'errorScanFailed',
+      'clear-failed': 'errorClearFailed',
+      refused: 'errorRefused',
+      'outside-root': 'errorOutsideRoot',
+      aborted: 'errorAborted',
+      unauthorized: 'errorUnauthorized',
+      malformed: 'errorMalformed',
+      connection: 'errorConnection',
+      'settings-failed': 'errorSettingsFailed',
+      'trash-failed': 'errorTrashFailed',
+      'history-failed': 'errorHistoryFailed',
+      'restore-conflict': 'errorRestoreConflict',
     }
 
     // -----------------------------------------------------------------------
     // Locale dictionaries
     // -----------------------------------------------------------------------
+
+    const CATEGORY_ZH_EXTRA = {
+      'dsh-temp': ['DSH 临时文件', '临时文件，只清理超过设定天数的内容。'],
+      'dsh-logs': ['DSH 旧日志', '启动日志和插件管理器旧日志，只清理超过设定天数的内容。'],
+      'bun-cache': ['Bun 下载缓存', 'Bun 已下载的包缓存，可重新下载。'],
+      'yarn-cache': ['Yarn 缓存', 'Yarn 已下载的包缓存，可重新下载。'],
+      'cargo-cache': ['Cargo 包缓存', 'Cargo 的 registry 与 git 依赖缓存，可重新下载或检出。'],
+      'gradle-cache': ['Gradle 缓存', 'Gradle 依赖与 wrapper 分发包缓存，可重新下载。'],
+      'go-cache': ['Go 缓存', 'Go 模块与构建缓存，可重新下载或重新编译。'],
+      'pip-cache': ['pip 缓存', 'pip 已下载的 wheel 与 HTTP 缓存，可重新下载。'],
+      'conda-cache': ['Conda 包缓存', 'Conda / Mamba 已下载的包缓存，可重新下载。'],
+      'maven-repo': ['Maven 本地仓库', '本地 Maven 仓库可能被项目引用，清理后需重新下载依赖。'],
+    }
+
+    const CATEGORY_EN_EXTRA = {
+      'dsh-temp': ['DSH temporary files', 'Temporary files, removing only content older than the configured age.'],
+      'dsh-logs': ['DSH old logs', 'Startup and plugin-manager logs, removing only content older than the configured age.'],
+      'bun-cache': ['Bun download cache', 'Packages downloaded by Bun; downloaded again as needed.'],
+      'yarn-cache': ['Yarn cache', 'Packages downloaded by Yarn; downloaded again as needed.'],
+      'cargo-cache': ['Cargo package cache', 'Cargo registry and git dependency caches; re-downloaded or checked out again as needed.'],
+      'gradle-cache': ['Gradle cache', 'Gradle dependency and wrapper distribution caches; downloaded again as needed.'],
+      'go-cache': ['Go cache', 'Go module and build caches; re-downloaded or rebuilt as needed.'],
+      'pip-cache': ['pip cache', 'Wheels and HTTP cache downloaded by pip; downloaded again as needed.'],
+      'conda-cache': ['Conda package cache', 'Packages downloaded by Conda / Mamba; downloaded again as needed.'],
+      'maven-repo': ['Maven local repository', 'The local Maven repository may be referenced by projects; dependencies must be downloaded again after cleaning.'],
+    }
+
+    const UI_ZH_EXTRA = {
+      tabsLabel: '存储清理分区',
+      tabClean: '清理',
+      tabTrash: '回收站',
+      tabHistory: '历史',
+      tabSettings: '设置',
+      searchLabel: '搜索缓存',
+      searchPlaceholder: '搜索名称或路径…',
+      sortLabel: '排序方式',
+      sortSize: '按占用从大到小',
+      sortName: '按名称',
+      selectSafe: '全选安全项',
+      noMatchesTitle: '没有匹配项',
+      noMatchesBody: '换一个关键词，或清空搜索后查看全部内容。',
+      groupSummary: '{count} 项 · {size}',
+      cancelScan: '取消统计',
+      cancelClear: '取消清理',
+      noticeCancelled: '已取消当前操作。',
+      noticeCancelledProgress: '清理已取消，已完成 {done}/{total} 项。',
+      noticeSkipped: '已清理并释放约 {size}，但有 {count} 个占用中的文件被跳过。',
+      skippedSummary: '{count} 个文件被跳过（可能正被占用或权限不足）',
+      movedSummary: '另有 {size} 已移入回收站',
+      dryRunLabel: '仅预览，不执行清理',
+      dryRunHint: '预览会计算并显示预计释放的空间，但不会删除任何文件。',
+      dialogConfirmPreview: '开始预览',
+      dialogRiskTrash: '谨慎项会先移入回收站，保留 {days} 天后自动清除，可在回收站恢复。',
+      noticePreview: '预计可释放约 {size}（未执行清理）。',
+      noticePreviewMoved: '预计可释放约 {size}，并另有 {moved} 移入回收站（未执行清理）。',
+      noticeClearedMoved: '已清理所选内容：释放约 {size}，另有 {moved} 已移入回收站。',
+      trashTitle: '回收站',
+      trashDesc: '谨慎项清理后的文件会暂存在这里，保留 {days} 天，可在过期前恢复。',
+      trashRefresh: '刷新',
+      trashLoading: '正在读取回收站…',
+      trashEmptyTitle: '回收站为空',
+      trashEmptyBody: '从谨慎项清理的文件会出现在这里。',
+      trashRestore: '恢复',
+      trashRestoring: '恢复中…',
+      trashRestored: '已恢复 {count} 个条目。',
+      trashRestorePartial: '恢复了部分内容，但 {count} 个条目未能恢复。',
+      trashEmptyAll: '清空回收站',
+      trashEmptyConfirm: '确定清空回收站吗？其中的文件将无法恢复。',
+      trashEmptyDone: '已清空回收站（{count} 个条目）。',
+      trashCreatedAt: '创建于 {date}',
+      trashExpires: '保留至 {date}',
+      trashFailed: '回收站操作失败',
+      historyTitle: '清理历史',
+      historyLoading: '正在读取清理历史…',
+      historyDesc: '最近的手动与自动清理记录，以及累计释放的空间。',
+      historyRuns: '清理次数',
+      historyReclaimed: '累计释放',
+      historyMoved: '累计移入回收站',
+      historyLastRun: '最近一次：{date}',
+      historyEmptyTitle: '还没有清理记录',
+      historyEmptyBody: '完成一次清理后，会在这里显示记录。',
+      historyManual: '手动',
+      historyAuto: '自动',
+      historySkipped: '跳过 {count} 个文件',
+      historyClear: '清除历史',
+      historyClearConfirm: '确定清除所有清理历史吗？',
+      historyClearing: '清除中…',
+      historyCleared: '已清除清理历史。',
+      historyLoadFailed: '读取清理历史失败',
+      settingsTitle: '清理设置',
+      settingsDesc: '配置排除路径、保留时间、占用文件重试和自动清理规则。',
+      settingsExclude: '排除路径',
+      settingsExcludeHint: '每行一个路径，支持 ~。命中的路径会被所有清理跳过；谨慎项也要遵守。',
+      settingsAge: '旧文件保留天数',
+      settingsAgeHint: '只清理早于这个天数的临时文件、日志（1–3650 天）。',
+      settingsLockRetries: '占用文件重试次数',
+      settingsLockRetriesHint: '遇到被占用的文件时，额外重试的次数（0–10 次）。',
+      settingsTrashCaution: '谨慎项先移入回收站',
+      settingsTrashCautionHint: '开启后，谨慎项清理会先移动到回收站，而不是直接删除。',
+      settingsTrashRetention: '回收站保留天数',
+      settingsTrashRetentionHint: '进入回收站的文件，超过这个天数后自动清除（1–365 天）。',
+      settingsHistoryLimit: '历史记录条数',
+      settingsHistoryLimitHint: '最多保留多少条清理历史（5–500 条）。',
+      settingsAuto: '自动清理',
+      settingsAutoToggle: '启用自动清理',
+      settingsAutoToggleHint: '后台按设置间隔检查；仅当磁盘使用率达到阈值时，清理足够大的安全类别。',
+      settingsThreshold: '磁盘使用率阈值（%）',
+      settingsThresholdHint: '磁盘使用率达到该百分比才触发自动清理（0–100）。',
+      settingsInterval: '检查间隔（分钟）',
+      settingsIntervalHint: '两次自动清理检查的最小间隔（5–10080 分钟）。',
+      settingsMinMB: '最小清理大小（MB）',
+      settingsMinMBHint: '只自动清理大于等于该大小的安全类别（0–1048576）。',
+      settingsSave: '保存设置',
+      settingsSaving: '保存中…',
+      settingsSaved: '设置已保存。',
+      settingsInvalid: '设置无效',
+      settingsInvalidRange: '{field}：请输入 {min} 到 {max} 之间的数值。',
+      settingsLoadFailed: '读取设置失败',
+      settingsRetry: '重试',
+      settingsLoading: '正在读取设置…',
+      settingsErrorSave: '保存设置失败',
+      errorSettingsFailed: '读取或保存设置失败。',
+      errorTrashFailed: '回收站操作失败。',
+      errorHistoryFailed: '读取清理历史失败。',
+      errorRestoreConflict: '目标位置已经存在同名文件。',
+    }
+
+    const UI_EN_EXTRA = {
+      tabsLabel: 'Storage cleanup sections',
+      tabClean: 'Clean',
+      tabTrash: 'Recycle bin',
+      tabHistory: 'History',
+      tabSettings: 'Settings',
+      searchLabel: 'Search caches',
+      searchPlaceholder: 'Search name or path…',
+      sortLabel: 'Sort by',
+      sortSize: 'Largest first',
+      sortName: 'Name',
+      selectSafe: 'Select safe items',
+      noMatchesTitle: 'No matches',
+      noMatchesBody: 'Try another keyword or clear the search to see everything.',
+      groupSummary: '{count} items · {size}',
+      cancelScan: 'Cancel scan',
+      cancelClear: 'Cancel cleanup',
+      noticeCancelled: 'The current operation was cancelled.',
+      noticeCancelledProgress: 'Cleanup cancelled; {done}/{total} items finished.',
+      noticeSkipped: 'Freed about {size}, but skipped {count} files that were in use.',
+      skippedSummary: '{count} files skipped (in use or permission denied)',
+      movedSummary: '{size} moved to the recycle bin',
+      dryRunLabel: 'Preview only, do not clean',
+      dryRunHint: 'Preview measures and shows how much space would be freed without deleting anything.',
+      dialogConfirmPreview: 'Start preview',
+      dialogRiskTrash: 'Caution items are moved to the recycle bin first and kept for {days} days; you can restore them there.',
+      noticePreview: 'Would free about {size} (nothing was deleted).',
+      noticePreviewMoved: 'Would free about {size} and move {moved} to the recycle bin (nothing was deleted).',
+      noticeClearedMoved: 'Cleaned the selected items: freed about {size} and moved {moved} to the recycle bin.',
+      trashTitle: 'Recycle bin',
+      trashDesc: 'Files from cleanup of caution items are kept here for {days} days and can be restored before they expire.',
+      trashRefresh: 'Refresh',
+      trashLoading: 'Loading recycle bin…',
+      trashEmptyTitle: 'Recycle bin is empty',
+      trashEmptyBody: 'Files removed from caution items will appear here.',
+      trashRestore: 'Restore',
+      trashRestoring: 'Restoring…',
+      trashRestored: 'Restored {count} entries.',
+      trashRestorePartial: 'Restored some entries, but {count} could not be restored.',
+      trashEmptyAll: 'Empty recycle bin',
+      trashEmptyConfirm: 'Empty the recycle bin? These files cannot be restored afterwards.',
+      trashEmptyDone: 'Emptied the recycle bin ({count} entries).',
+      trashCreatedAt: 'Created {date}',
+      trashExpires: 'Kept until {date}',
+      trashFailed: 'Recycle bin operation failed',
+      historyTitle: 'Cleanup history',
+      historyLoading: 'Loading cleanup history…',
+      historyDesc: 'Recent manual and automatic cleanups, and how much space has been freed.',
+      historyRuns: 'Cleanups',
+      historyReclaimed: 'Total freed',
+      historyMoved: 'Moved to recycle bin',
+      historyLastRun: 'Last run: {date}',
+      historyEmptyTitle: 'No cleanup history yet',
+      historyEmptyBody: 'Records appear here after a cleanup finishes.',
+      historyManual: 'Manual',
+      historyAuto: 'Automatic',
+      historySkipped: '{count} files skipped',
+      historyClear: 'Clear history',
+      historyClearConfirm: 'Clear all cleanup history?',
+      historyClearing: 'Clearing…',
+      historyCleared: 'Cleared cleanup history.',
+      historyLoadFailed: 'Could not load cleanup history',
+      settingsTitle: 'Cleanup settings',
+      settingsDesc: 'Configure excluded paths, retention, retries for lockfiles, and automatic cleanup rules.',
+      settingsExclude: 'Excluded paths',
+      settingsExcludeHint: 'One path per line; ~ is supported. Matching paths are skipped by every cleanup, including caution items.',
+      settingsAge: 'Keep old files for (days)',
+      settingsAgeHint: 'Only temporary files and logs older than this are removed (1–3650 days).',
+      settingsLockRetries: 'Retries for files in use',
+      settingsLockRetriesHint: 'Extra attempts when a file is busy (0–10).',
+      settingsTrashCaution: 'Move caution items to the recycle bin first',
+      settingsTrashCautionHint: 'When on, caution cleanup moves files to the recycle bin instead of deleting them directly.',
+      settingsTrashRetention: 'Recycle bin retention (days)',
+      settingsTrashRetentionHint: 'Recycle-bin files older than this are removed automatically (1–365 days).',
+      settingsHistoryLimit: 'History entries',
+      settingsHistoryLimitHint: 'How many cleanup records to keep (5–500).',
+      settingsAuto: 'Automatic cleanup',
+      settingsAutoToggle: 'Enable automatic cleanup',
+      settingsAutoToggleHint: 'Checks in the background at the chosen interval; only runs when disk usage reaches the threshold and cleans safe categories above the minimum size.',
+      settingsThreshold: 'Disk usage threshold (%)',
+      settingsThresholdHint: 'Trigger automatic cleanup when disk usage reaches this percentage (0–100).',
+      settingsInterval: 'Check interval (minutes)',
+      settingsIntervalHint: 'Minimum time between automatic cleanup checks (5–10080 minutes).',
+      settingsMinMB: 'Minimum category size (MB)',
+      settingsMinMBHint: 'Only automatically clean safe categories at least this large (0–1048576).',
+      settingsSave: 'Save settings',
+      settingsSaving: 'Saving…',
+      settingsSaved: 'Settings saved.',
+      settingsInvalid: 'Invalid settings',
+      settingsInvalidRange: '{field}: enter a value between {min} and {max}.',
+      settingsLoadFailed: 'Could not load settings',
+      settingsRetry: 'Try again',
+      settingsLoading: 'Loading settings…',
+      settingsErrorSave: 'Could not save settings',
+      errorSettingsFailed: 'Could not read or save settings.',
+      errorTrashFailed: 'Recycle bin operation failed.',
+      errorHistoryFailed: 'Could not load cleanup history.',
+      errorRestoreConflict: 'A file already exists at the destination.',
+    }
+
+    const CSS_EXTRA = `
+.dsc-tabs{display:flex;gap:4px;padding:4px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-2);overflow-x:auto}
+.dsc-tab{flex:1 1 auto;min-height:44px;padding:0 14px;border:0;border-radius:var(--dsw-radius-md,10px);background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background-color 160ms cubic-bezier(.4,0,.2,1),color 160ms cubic-bezier(.4,0,.2,1)}
+@media (hover:hover){.dsc-tab:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover)}}
+.dsc-tab[aria-selected="true"]{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-shadow-lv1)}
+.dsc-tab:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.dsc-panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.dsc-panel-head{display:flex;flex-direction:column;gap:4px}
+.dsc-panel-title{margin:0;font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.01em}
+.dsc-panel-desc{margin:0;font-size:13px;line-height:19px;color:var(--dsw-alias-label-secondary)}
+.dsc-panel-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dsc-tools-filter{display:flex;align-items:center;gap:8px;flex:1 1 320px;min-width:0;flex-wrap:wrap}
+.dsc-search,.dsc-select,.dsc-input{min-height:44px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-family:inherit;font-size:13px;line-height:18px}
+.dsc-search{flex:1 1 180px;min-width:0}
+.dsc-select{flex:none}
+.dsc-textarea{width:100%;min-height:96px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;resize:vertical}
+.dsc-search:focus-visible,.dsc-select:focus-visible,.dsc-input:focus-visible,.dsc-textarea:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dsc-search::placeholder,.dsc-input::placeholder,.dsc-textarea::placeholder{color:var(--dsw-alias-label-tertiary)}
+.dsc-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 4px}
+.dsc-group-head .dsc-group-title{margin:0}
+.dsc-group-summary{font-size:12px;line-height:17px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsc-card{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1))}
+.dsc-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dsc-item-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 220px}
+.dsc-item-title{font-size:14px;line-height:20px;font-weight:600}
+.dsc-item-meta,.dsc-item-dates{font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.dsc-list{display:flex;flex-direction:column;gap:8px}
+.dsc-inline-confirm{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:.5px solid var(--dsw-alias-state-warn-primary);border-radius:var(--dsw-radius-md,10px);background:var(--dsw-alias-bg-layer-2);font-size:13px;line-height:19px}
+.dsc-inline-actions{display:flex;gap:8px;flex-wrap:wrap}
+.dsc-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dsc-stat-card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1))}
+.dsc-stat-label{font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary)}
+.dsc-stat-value{font-size:16px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.dsc-settings-form{display:flex;flex-direction:column;gap:16px}
+.dsc-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dsc-field-label{font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsc-hint{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.dsc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dsc-form-grid .dsc-input{width:100%}
+.dsc-toggle{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1);cursor:pointer}
+.dsc-toggle .dsc-check{margin-top:2px;cursor:pointer}
+.dsc-toggle-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dsc-toggle-copy .dsc-field-label{cursor:pointer}
+.dsc-dialog-check{background:transparent}
+.dsc-fieldset{display:flex;flex-direction:column;gap:12px;margin:0;padding:14px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px)}
+.dsc-fieldset-legend{padding:0 6px;font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.dsc-form-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media (max-width:640px){
+.dsc-form-grid,.dsc-stat-grid{grid-template-columns:minmax(0,1fr)}
+.dsc-dialog-check{margin-top:-4px}
+}
+.dsc-dryrun{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font-size:13px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer;white-space:nowrap}
+.dsc-dryrun .dsc-check{margin:0;cursor:pointer}
+@media (max-width:559px){
+.dsc-tab{flex:1 0 auto}
+.dsc-tools-filter{flex-basis:100%}
+.dsc-search{flex-basis:100%}
+.dsc-select{flex:1}
+.dsc-panel-actions .dsc-btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){
+.dsc-tab{transition:none}
+}
+@media (prefers-contrast:more){
+.dsc-tabs,.dsc-card,.dsc-toggle,.dsc-fieldset,.dsc-inline-confirm,.dsc-search,.dsc-select,.dsc-input,.dsc-textarea,.dsc-stat-card{border-width:1px}
+}
+`
 
     const CATEGORY_ZH = {
       'dsh-request-cache': ['请求图片缓存', '会话中图片请求的本地缓存，删除后会按需重新获取。'],
@@ -213,6 +511,11 @@ window.__ModuleLoader__.load({
       'risk.danger': 'Irreversible',
     }
 
+    Object.assign(CATEGORY_ZH, CATEGORY_ZH_EXTRA)
+    Object.assign(CATEGORY_EN, CATEGORY_EN_EXTRA)
+    Object.assign(UI_ZH, UI_ZH_EXTRA)
+    Object.assign(UI_EN, UI_EN_EXTRA)
+
     function categoryMessages(categories) {
       const messages = {}
       for (const [id, [name, description]] of Object.entries(categories)) {
@@ -264,15 +567,15 @@ window.__ModuleLoader__.load({
     }
 
     function describeError(error, t) {
-      if (error && error.code === 'http') return t('error.http', { status: error.status ?? '?' })
+      if (error && error.code === 'http') return t('errorHttp', { status: error.status ?? '?' })
       if (error && typeof error.code === 'string' && ERROR_KEYS[error.code]) {
         return t(ERROR_KEYS[error.code])
       }
       if (error && typeof error.message === 'string' && error.message.trim()) return error.message
-      return t('error.unknown')
+      return t('errorUnknown')
     }
 
-    async function postJson(path, body) {
+    async function postJson(path, body, signal) {
       let response
       try {
         response = await fetch(ROUTE + path, {
@@ -280,8 +583,14 @@ window.__ModuleLoader__.load({
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
+          signal,
         })
-      } catch {
+      } catch (cause) {
+        if (cause && (cause.name === 'AbortError' || cause.code === 'aborted')) {
+          const error = new Error('aborted')
+          error.code = 'aborted'
+          throw error
+        }
         const error = new Error('connection')
         error.code = 'connection'
         throw error
@@ -309,7 +618,11 @@ window.__ModuleLoader__.load({
         throw error
       }
       if (!payload || payload.ok !== true) {
-        const error = new Error(payload && payload.error && typeof payload.error.message === 'string' ? payload.error.message : 'malformed')
+        const error = new Error(
+          payload && payload.error && typeof payload.error.message === 'string'
+            ? payload.error.message
+            : 'malformed',
+        )
         error.code = payload && payload.error && typeof payload.error.code === 'string' ? payload.error.code : 'malformed'
         throw error
       }
@@ -462,174 +775,469 @@ window.__ModuleLoader__.load({
     // Component
     // -----------------------------------------------------------------------
 
+    function isAbortError(error) {
+      return Boolean(error) && (error.name === 'AbortError' || error.code === 'aborted')
+    }
+
+    function throwIfAborted(signal) {
+      if (signal?.aborted) {
+        const error = new Error('cancelled')
+        error.name = 'AbortError'
+        error.code = 'aborted'
+        throw error
+      }
+    }
+
+    const TABS = [
+      { id: 'clean', label: 'tabClean' },
+      { id: 'trash', label: 'tabTrash' },
+      { id: 'history', label: 'tabHistory' },
+      { id: 'settings', label: 'tabSettings' },
+    ]
+
+    const DEFAULT_SETTINGS = {
+      version: 1,
+      excludePaths: [],
+      ageDays: 7,
+      lockRetries: 3,
+      trashCaution: true,
+      trashRetentionDays: 14,
+      historyLimit: 50,
+      autoClean: {
+        enabled: false,
+        thresholdPercent: 85,
+        intervalMinutes: 360,
+        minCategoryMB: 10,
+      },
+    }
+
+    const dateTimeFormat =
+      typeof Intl.DateTimeFormat === 'function'
+        ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+        : null
+
+    function formatDateTime(value) {
+      const time = typeof value === 'string' ? Date.parse(value) : NaN
+      if (!Number.isFinite(time)) return '—'
+      try {
+        return dateTimeFormat ? dateTimeFormat.format(new Date(time)) : new Date(time).toLocaleString()
+      } catch {
+        return new Date(time).toLocaleString()
+      }
+    }
+
+    function draftFromSettings(settings) {
+      const value = settings && typeof settings === 'object' ? settings : DEFAULT_SETTINGS
+      const auto = value.autoClean && typeof value.autoClean === 'object' ? value.autoClean : DEFAULT_SETTINGS.autoClean
+      return {
+        excludePathsText: Array.isArray(value.excludePaths) ? value.excludePaths.join('\n') : '',
+        ageDays: String(value.ageDays ?? DEFAULT_SETTINGS.ageDays),
+        lockRetries: String(value.lockRetries ?? DEFAULT_SETTINGS.lockRetries),
+        trashCaution: value.trashCaution !== false,
+        trashRetentionDays: String(value.trashRetentionDays ?? DEFAULT_SETTINGS.trashRetentionDays),
+        historyLimit: String(value.historyLimit ?? DEFAULT_SETTINGS.historyLimit),
+        autoCleanEnabled: auto.enabled === true,
+        autoThresholdPercent: String(auto.thresholdPercent ?? DEFAULT_SETTINGS.autoClean.thresholdPercent),
+        autoIntervalMinutes: String(auto.intervalMinutes ?? DEFAULT_SETTINGS.autoClean.intervalMinutes),
+        autoMinCategoryMB: String(auto.minCategoryMB ?? DEFAULT_SETTINGS.autoClean.minCategoryMB),
+      }
+    }
+
+    function parseSettingsDraft(draft, t) {
+      function numberField(value, labelKey, min, max, integer) {
+        const raw = typeof value === 'string' ? value.trim() : String(value ?? '')
+        const number = raw === '' ? NaN : Number(raw)
+        const valid =
+          Number.isFinite(number) &&
+          (!integer || Number.isInteger(number)) &&
+          number >= min &&
+          number <= max
+        if (!valid) {
+          return { error: t('settingsInvalidRange', { field: t(labelKey), min, max }) }
+        }
+        return { value: number }
+      }
+
+      const ageDays = numberField(draft.ageDays, 'settingsAge', 1, 3650, true)
+      if (ageDays.error) return { ok: false, error: ageDays.error }
+      const lockRetries = numberField(draft.lockRetries, 'settingsLockRetries', 0, 10, true)
+      if (lockRetries.error) return { ok: false, error: lockRetries.error }
+      const trashRetentionDays = numberField(draft.trashRetentionDays, 'settingsTrashRetention', 1, 365, true)
+      if (trashRetentionDays.error) return { ok: false, error: trashRetentionDays.error }
+      const historyLimit = numberField(draft.historyLimit, 'settingsHistoryLimit', 5, 500, true)
+      if (historyLimit.error) return { ok: false, error: historyLimit.error }
+      const thresholdPercent = numberField(draft.autoThresholdPercent, 'settingsThreshold', 0, 100, false)
+      if (thresholdPercent.error) return { ok: false, error: thresholdPercent.error }
+      const intervalMinutes = numberField(draft.autoIntervalMinutes, 'settingsInterval', 5, 10080, true)
+      if (intervalMinutes.error) return { ok: false, error: intervalMinutes.error }
+      const minCategoryMB = numberField(draft.autoMinCategoryMB, 'settingsMinMB', 0, 1048576, false)
+      if (minCategoryMB.error) return { ok: false, error: minCategoryMB.error }
+
+      const excludePaths = String(draft.excludePathsText ?? '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+
+      return {
+        ok: true,
+        settings: {
+          version: 1,
+          excludePaths,
+          ageDays: ageDays.value,
+          lockRetries: lockRetries.value,
+          trashCaution: draft.trashCaution !== false,
+          trashRetentionDays: trashRetentionDays.value,
+          historyLimit: historyLimit.value,
+          autoClean: {
+            enabled: draft.autoCleanEnabled === true,
+            thresholdPercent: thresholdPercent.value,
+            intervalMinutes: intervalMinutes.value,
+            minCategoryMB: minCategoryMB.value,
+          },
+        },
+      }
+    }
+
     function StorageCleanerSection(props) {
-      const t = props.t
-      const [state, setState] = useState({
-        status: 'loading',
-        message: null,
-        categories: [],
-        disk: null,
-      })
+      const { t } = props
+      const [tab, setTab] = useState('clean')
+      const [scanStatus, setScanStatus] = useState('loading')
+      const [scanError, setScanError] = useState(null)
+      const [scanning, setScanning] = useState(false)
+      const [categories, setCategories] = useState([])
+      const [disk, setDisk] = useState(null)
       const [selected, setSelected] = useState(null)
-      const [scanning, setScanning] = useState(true)
-      const [clearing, setClearing] = useState(null)
+      const selectedSet = useMemo(() => selected ?? new Set(), [selected])
+      const [query, setQuery] = useState('')
+      const [sortBy, setSortBy] = useState('size')
+      const [dryRun, setDryRun] = useState(false)
+      const [clearing, setClearing] = useState(false)
+      const [clearProgress, setClearProgress] = useState(null)
       const [confirmOpen, setConfirmOpen] = useState(false)
       const [notice, setNotice] = useState(null)
 
-      const scanSeq = useRef(0)
-      const aliveRef = useRef(true)
-      const hasDataRef = useRef(false)
-      const dialogRef = useRef(null)
-      const cancelRef = useRef(null)
-      const headingRef = useRef(null)
-      const previousFocusRef = useRef(null)
-      const dialogWasOpenRef = useRef(false)
-      const clearingRef = useRef(null)
-      clearingRef.current = clearing
+      const [trash, setTrash] = useState({ status: 'idle', entries: [], error: null })
+      const [trashBusyId, setTrashBusyId] = useState(null)
+      const [trashBusyAction, setTrashBusyAction] = useState(null)
+      const [confirmTrashEmpty, setConfirmTrashEmpty] = useState(false)
 
-      const categories = state.categories
-      const selectableRows = useMemo(() => categories.filter(isSelectable), [categories])
-      const chosen = useMemo(
-        () => selectableRows.filter((category) => selected !== null && selected.has(category.id)),
-        [selectableRows, selected],
-      )
-      const chosenBytes = useMemo(
-        () => chosen.reduce((sum, category) => sum + (Number(category.bytes) || 0), 0),
-        [chosen],
-      )
-      const busy = clearing !== null
-      const locked = scanning || busy
-      const allSelected = selectableRows.length > 0 && selectableRows.every((category) => selected !== null && selected.has(category.id))
-      const canClear = chosen.length > 0 && !busy && !scanning && state.status === 'ready'
-      const canRefresh = !busy && !scanning && state.status !== 'loading'
-      const percent = percentOf(state.disk)
-      const high = Boolean(state.disk && state.disk.total > 0 && state.disk.used / state.disk.total >= 0.9)
+      const [history, setHistory] = useState({ status: 'idle', entries: [], stats: null, error: null })
+      const [historyBusy, setHistoryBusy] = useState(false)
+      const [confirmHistoryClear, setConfirmHistoryClear] = useState(false)
 
-      async function runScan() {
-        const seq = ++scanSeq.current
-        setScanning(true)
-        try {
-          const value = await postJson('scan', {})
-          if (seq !== scanSeq.current || !aliveRef.current) return null
-          if (!value || !Array.isArray(value.categories)) {
-            const error = new Error('malformed')
-            error.code = 'malformed'
-            throw error
+      const [settings, setSettings] = useState(null)
+      const [settingsStatus, setSettingsStatus] = useState('idle')
+      const [settingsError, setSettingsError] = useState(null)
+      const [settingsDraft, setSettingsDraft] = useState(null)
+      const [settingsSaving, setSettingsSaving] = useState(false)
+      const [settingsMessage, setSettingsMessage] = useState(null)
+
+      const scanAbortRef = useRef(null)
+      const clearAbortRef = useRef(null)
+      const scanSeqRef = useRef(0)
+      const confirmDialogRef = useRef(null)
+      const tabRefs = useRef({})
+
+      useEffect(() => {
+        runScan()
+        loadSettings()
+        return () => {
+          if (scanAbortRef.current) scanAbortRef.current.abort()
+          if (clearAbortRef.current) clearAbortRef.current.abort()
+        }
+      }, [])
+
+      useEffect(() => {
+        if (tab === 'trash') loadTrash()
+        else if (tab === 'history') loadHistory()
+      }, [tab])
+
+      useEffect(() => {
+        if (!confirmOpen) return undefined
+        const previous = document.activeElement
+        const dialog = confirmDialogRef.current
+        if (dialog) dialog.focus()
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setConfirmOpen(false)
+            return
           }
-          hasDataRef.current = true
-          setState({
-            status: 'ready',
-            message: null,
-            categories: value.categories,
-            disk: value.disk || null,
-          })
+          if (event.key !== 'Tab' || !dialog) return
+          const focusable = dialog.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )
+          if (focusable.length === 0) {
+            event.preventDefault()
+            return
+          }
+          const first = focusable[0]
+          const last = focusable[focusable.length - 1]
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+        document.addEventListener('keydown', onKeyDown)
+        const previousOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        return () => {
+          document.removeEventListener('keydown', onKeyDown)
+          document.body.style.overflow = previousOverflow
+          if (previous && typeof previous.focus === 'function') {
+            try {
+              previous.focus()
+            } catch {
+              // Ignore focus restoration failures.
+            }
+          }
+        }
+      }, [confirmOpen])
+
+      async function runScan(options = {}) {
+        const controller = new AbortController()
+        const seq = ++scanSeqRef.current
+        if (scanAbortRef.current) scanAbortRef.current.abort()
+        scanAbortRef.current = controller
+        setScanning(true)
+        setScanError(null)
+        if (!options.quiet) setScanStatus('loading')
+        try {
+          const value = await postJson('scan', {}, controller.signal)
+          if (seq !== scanSeqRef.current) return
+          const nextCategories = value && Array.isArray(value.categories) ? value.categories : []
+          setCategories(nextCategories)
+          setDisk(value && value.disk ? value.disk : null)
           setSelected((previous) => {
             const next = new Set()
-            for (const category of value.categories) {
+            for (const category of nextCategories) {
               if (!isSelectable(category)) continue
               const choose = previous === null ? category.defaultSelected === true : previous.has(category.id)
               if (choose) next.add(category.id)
             }
             return next
           })
-          return value
+          setScanStatus('ready')
+          setScanning(false)
         } catch (error) {
-          if (seq !== scanSeq.current || !aliveRef.current) return null
-          const message = describeError(error, t)
-          if (hasDataRef.current) {
-            setNotice({ tone: 'error', title: t('noticeScanFailed'), details: [message] })
-          } else {
-            setState({ status: 'error', message, categories: [], disk: null })
+          if (seq !== scanSeqRef.current) return
+          setScanning(false)
+          if (isAbortError(error)) {
+            if (!options.quiet) setScanStatus((previous) => (previous === 'loading' ? 'cancelled' : previous))
+            return
           }
-          return null
-        } finally {
-          if (seq === scanSeq.current && aliveRef.current) setScanning(false)
+          if (options.quiet) {
+            setNotice({
+              tone: 'error',
+              text: t('noticeScanFailed'),
+              details: [describeError(error, t)],
+            })
+          } else {
+            setScanError(describeError(error, t))
+            setScanStatus('error')
+          }
         }
       }
 
-      useEffect(() => {
-        aliveRef.current = true
-        hasDataRef.current = false
-        void runScan()
-        return () => {
-          aliveRef.current = false
-          scanSeq.current += 1
-        }
-        // The initial scan runs once per mount.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [])
+      function cancelScan() {
+        if (scanAbortRef.current) scanAbortRef.current.abort()
+        setNotice({ tone: 'neutral', text: t('noticeCancelled') })
+      }
 
-      useEffect(() => {
-        if (!confirmOpen) return
-        dialogWasOpenRef.current = true
-        const dialog = dialogRef.current
-        const timer = window.setTimeout(() => {
-          if (clearingRef.current) dialog?.focus()
-          else (cancelRef.current ?? dialog)?.focus()
-        }, 0)
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            if (!clearingRef.current) setConfirmOpen(false)
-            return
-          }
-          if (event.key !== 'Tab' || !dialog) return
-          const focusables = Array.from(
-            dialog.querySelectorAll(
-              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((node) => {
-            if (node === dialog) return false
-            const rect = node.getBoundingClientRect()
-            return rect.width > 0 && rect.height > 0
+      async function loadSettings() {
+        setSettingsStatus('loading')
+        setSettingsError(null)
+        try {
+          const value = await postJson('settings', {})
+          const next = value && value.settings ? value.settings : DEFAULT_SETTINGS
+          setSettings(next)
+          setSettingsDraft(draftFromSettings(next))
+          setSettingsStatus('ready')
+        } catch (error) {
+          setSettingsStatus('error')
+          setSettingsError(describeError(error, t))
+        }
+      }
+
+      async function loadTrash() {
+        setTrash((previous) => ({ ...previous, status: 'loading', error: null }))
+        try {
+          const value = await postJson('trash', { action: 'list' })
+          setTrash({
+            status: 'ready',
+            entries: value && Array.isArray(value.entries) ? value.entries : [],
+            error: null,
           })
-          if (focusables.length === 0) {
-            event.preventDefault()
-            dialog.focus()
-            return
-          }
-          const first = focusables[0]
-          const last = focusables[focusables.length - 1]
-          const active = document.activeElement
-          if (event.shiftKey) {
-            if (active === first || active === dialog || !dialog.contains(active)) {
-              event.preventDefault()
-              last.focus()
-            }
-          } else if (active === last) {
-            event.preventDefault()
-            first.focus()
-          }
+        } catch (error) {
+          setTrash((previous) => ({
+            ...previous,
+            status: 'error',
+            error: describeError(error, t),
+          }))
         }
-        document.addEventListener('keydown', onKeyDown, true)
-        return () => {
-          window.clearTimeout(timer)
-          document.removeEventListener('keydown', onKeyDown, true)
+      }
+
+      async function loadHistory() {
+        setHistory((previous) => ({ ...previous, status: 'loading', error: null }))
+        try {
+          const value = await postJson('history', { action: 'list' })
+          setHistory({
+            status: 'ready',
+            entries: value && Array.isArray(value.entries) ? value.entries : [],
+            stats: value && value.stats ? value.stats : null,
+            error: null,
+          })
+        } catch (error) {
+          setHistory((previous) => ({
+            ...previous,
+            status: 'error',
+            error: describeError(error, t),
+          }))
         }
-      }, [confirmOpen])
+      }
 
-      useEffect(() => {
-        if (confirmOpen && busy) dialogRef.current?.focus()
-      }, [confirmOpen, busy])
-
-      useEffect(() => {
-        if (confirmOpen || busy || !dialogWasOpenRef.current) return
-        dialogWasOpenRef.current = false
-        const target = previousFocusRef.current
-        if (
-          target &&
-          target !== document.body &&
-          target.isConnected &&
-          !target.disabled
-        ) {
-          target.focus()
-        } else {
-          headingRef.current?.focus()
+      async function restoreTrashEntry(entryId) {
+        if (trashBusyId !== null || trashBusyAction !== null) return
+        setTrashBusyId(entryId)
+        try {
+          const value = await postJson('trash', { action: 'restore', entryId })
+          const restored = value && Array.isArray(value.restored) ? value.restored : []
+          const failed = value && Array.isArray(value.failed) ? value.failed : []
+          setTrash({
+            status: 'ready',
+            entries: value && Array.isArray(value.entries) ? value.entries : [],
+            error: null,
+          })
+          setNotice({
+            tone: failed.length > 0 ? 'warning' : 'success',
+            text:
+              failed.length > 0
+                ? t('trashRestorePartial', { count: failed.length })
+                : t('trashRestored', { count: restored.length }),
+            details: failed.slice(0, 6).map((item) => `${item.path}: ${item.message}`),
+          })
+          runScan({ quiet: true })
+        } catch (error) {
+          setNotice({
+            tone: 'error',
+            text: t('trashFailed'),
+            details: [describeError(error, t)],
+          })
+        } finally {
+          setTrashBusyId(null)
         }
-      }, [confirmOpen, busy])
+      }
 
-      function toggle(id) {
+      async function emptyTrash() {
+        if (trashBusyAction !== null) return
+        setTrashBusyAction('empty')
+        setConfirmTrashEmpty(false)
+        try {
+          const value = await postJson('trash', { action: 'empty' })
+          setTrash({
+            status: 'ready',
+            entries: value && Array.isArray(value.entries) ? value.entries : [],
+            error: null,
+          })
+          setNotice({
+            tone: 'success',
+            text: t('trashEmptyDone', { count: value && Number.isFinite(value.removed) ? value.removed : 0 }),
+          })
+          runScan({ quiet: true })
+        } catch (error) {
+          setNotice({
+            tone: 'error',
+            text: t('trashFailed'),
+            details: [describeError(error, t)],
+          })
+        } finally {
+          setTrashBusyAction(null)
+        }
+      }
+
+      async function clearHistory() {
+        if (historyBusy) return
+        setHistoryBusy(true)
+        setConfirmHistoryClear(false)
+        try {
+          const value = await postJson('history', { action: 'clear' })
+          setHistory((previous) => ({
+            status: 'ready',
+            entries: value && Array.isArray(value.entries) ? value.entries : [],
+            stats: value && value.stats ? value.stats : previous.stats,
+            error: null,
+          }))
+          setNotice({ tone: 'success', text: t('historyCleared') })
+        } catch (error) {
+          setNotice({
+            tone: 'error',
+            text: t('historyLoadFailed'),
+            details: [describeError(error, t)],
+          })
+        } finally {
+          setHistoryBusy(false)
+        }
+      }
+
+      function updateDraft(patch) {
+        setSettingsDraft((previous) => (previous ? { ...previous, ...patch } : previous))
+      }
+
+      async function saveSettings() {
+        if (!settingsDraft || settingsSaving) return
+        const parsed = parseSettingsDraft(settingsDraft, t)
+        if (!parsed.ok) {
+          setSettingsMessage({ tone: 'error', text: parsed.error })
+          return
+        }
+        setSettingsSaving(true)
+        setSettingsMessage(null)
+        try {
+          const value = await postJson('settings', { settings: parsed.settings })
+          const next = value && value.settings ? value.settings : parsed.settings
+          setSettings(next)
+          setSettingsDraft(draftFromSettings(next))
+          setSettingsStatus('ready')
+          setSettingsMessage({ tone: 'success', text: t('settingsSaved') })
+          if (!clearing) runScan({ quiet: true })
+        } catch (error) {
+          setSettingsMessage({
+            tone: 'error',
+            text: t('settingsErrorSave'),
+            details: [describeError(error, t)],
+          })
+        } finally {
+          setSettingsSaving(false)
+        }
+      }
+
+      function selectTab(nextTab) {
+        if (nextTab === tab) return
+        setTab(nextTab)
+        setNotice(null)
+        setConfirmTrashEmpty(false)
+        setConfirmHistoryClear(false)
+      }
+
+      function handleTabKeyDown(event) {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        const currentIndex = TABS.findIndex((item) => item.id === tab)
+        let nextIndex = currentIndex
+        if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + TABS.length) % TABS.length
+        else if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % TABS.length
+        else if (event.key === 'Home') nextIndex = 0
+        else nextIndex = TABS.length - 1
+        event.preventDefault()
+        const nextTab = TABS[nextIndex].id
+        selectTab(nextTab)
+        const node = tabRefs.current[nextTab]
+        if (node) node.focus()
+      }
+
+      function toggleSelected(id) {
         setSelected((previous) => {
           const next = new Set(previous ?? [])
           if (next.has(id)) next.delete(id)
@@ -638,370 +1246,646 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function selectAll() {
-        if (locked || selectableRows.length === 0 || allSelected) return
-        setSelected(new Set(selectableRows.map((category) => category.id)))
+      function selectSafe() {
+        setSelected((previous) => {
+          const next = new Set(previous ?? [])
+          for (const category of categories) {
+            if (category && category.risk === 'safe' && isSelectable(category)) next.add(category.id)
+          }
+          return next
+        })
       }
 
       function selectNone() {
-        if (locked || chosen.length === 0) return
         setSelected(new Set())
       }
 
-      function refresh() {
-        if (!canRefresh) return
-        setNotice(null)
-        void runScan()
-      }
-
-      function retry() {
-        setNotice(null)
-        setState({ status: 'loading', message: null, categories: [], disk: null })
-        setSelected(null)
-        hasDataRef.current = false
-        void runScan()
-      }
-
       function openConfirm() {
-        if (!canClear) return
-        previousFocusRef.current = typeof document !== 'undefined' ? document.activeElement : null
-        setNotice(null)
+        if (clearing || scanning) return
+        const chosen = categories.filter((category) => selectedSet.has(category.id) && isSelectable(category))
+        if (chosen.length === 0) return
         setConfirmOpen(true)
       }
 
-      async function performClear() {
-        if (!canClear) return
-        const ids = chosen.map((category) => category.id)
-        const bytesBefore = new Map(chosen.map((category) => [category.id, Number(category.bytes) || 0]))
-        setClearing({ done: 0, total: ids.length })
-        const results = []
-        let done = 0
-        for (const id of ids) {
-          try {
-            const value = await postJson('clear', { ids: [id] })
-            const result = value && Array.isArray(value.results) && value.results[0]
-            if (!result || result.id !== id) {
-              const error = new Error('malformed')
-              error.code = 'malformed'
-              throw error
-            }
-            results.push(result)
-          } catch (error) {
-            results.push({ id, ok: false, error: describeError(error, t) })
-          }
-          done += 1
-          if (aliveRef.current) setClearing({ done, total: ids.length })
-        }
-        if (!aliveRef.current) return
-        const failed = results.filter((result) => !result.ok)
-        const succeeded = results.filter((result) => result.ok)
-        const approxFreed = succeeded.reduce((sum, result) => sum + (bytesBefore.get(result.id) || 0), 0)
-        if (failed.length === 0) {
-          setNotice({ tone: 'success', title: t('noticeCleared', { size: formatBytes(approxFreed) }) })
-        } else if (succeeded.length === 0) {
-          setNotice({
-            tone: 'error',
-            title: t('noticeClearAllFailed', { count: failed.length }),
-            details: failureDetails(failed, t),
-          })
-        } else {
-          setNotice({
-            tone: 'warning',
-            title: t('noticeClearPartial', {
-              count: failed.length,
-              size: formatBytes(approxFreed),
-            }),
-            details: failureDetails(failed, t),
-          })
-        }
-        setClearing(null)
+      function cancelClear() {
+        if (clearAbortRef.current) clearAbortRef.current.abort()
+      }
+
+      async function performClear(ids, preview) {
+        if (ids.length === 0) return
         setConfirmOpen(false)
-        void runScan()
+        const controller = new AbortController()
+        clearAbortRef.current = controller
+        setClearing(true)
+        setNotice(null)
+        setClearProgress({ done: 0, total: ids.length, currentId: ids[0] })
+        const results = []
+        try {
+          for (let index = 0; index < ids.length; index += 1) {
+            throwIfAborted(controller.signal)
+            const id = ids[index]
+            setClearProgress({
+              done: index,
+              total: ids.length,
+              currentId: id,
+            })
+            const value = await postJson('clear', { ids: [id], dryRun: preview }, controller.signal)
+            if (value && Array.isArray(value.results)) results.push(...value.results)
+            setClearProgress({
+              done: index + 1,
+              total: ids.length,
+              currentId: index + 1 < ids.length ? ids[index + 1] : null,
+            })
+          }
+          const reclaimed = results.reduce((sum, result) => sum + (Number(result.reclaimed) || 0), 0)
+          const moved = results.reduce((sum, result) => sum + (Number(result.moved) || 0), 0)
+          const skipped = results.reduce((sum, result) => sum + (Number(result.skippedCount) || 0), 0)
+          const failures = results.filter((result) => result && result.error)
+          const failureDetails = failures
+            .slice(0, 6)
+            .map((result) => `${t(`cat.${result.id}.name`)}: ${result.error}`)
+          if (preview) {
+            const text =
+              moved > 0
+                ? t('noticePreviewMoved', { size: formatBytes(reclaimed), moved: formatBytes(moved) })
+                : t('noticePreview', { size: formatBytes(reclaimed) })
+            setNotice({
+              tone: failures.length > 0 ? 'warning' : 'success',
+              text,
+              details: failureDetails,
+            })
+          } else {
+            if (results.length > 0 && failures.length === results.length) {
+              setNotice({
+                tone: 'error',
+                text: t('noticeClearAllFailed', { count: results.length }),
+                details: failureDetails,
+              })
+            } else if (skipped > 0) {
+              const details = []
+              if (moved > 0) details.push(t('movedSummary', { size: formatBytes(moved) }))
+              for (const result of results) {
+                for (const item of Array.isArray(result.skipped) ? result.skipped : []) {
+                  details.push(`${item.path}: ${item.message || item.code || ''}`)
+                }
+              }
+              if (failureDetails.length > 0) details.push(...failureDetails)
+              setNotice({
+                tone: 'warning',
+                text: t('noticeSkipped', { size: formatBytes(reclaimed), count: skipped }),
+                details: details.slice(0, 8),
+              })
+            } else if (moved > 0 && failures.length === 0) {
+              setNotice({
+                tone: 'success',
+                text: t('noticeClearedMoved', { size: formatBytes(reclaimed), moved: formatBytes(moved) }),
+              })
+            } else if (failures.length > 0) {
+              setNotice({
+                tone: 'warning',
+                text: t('noticeClearPartial', { size: formatBytes(reclaimed), count: failures.length }),
+                details: failureDetails,
+              })
+            } else {
+              setNotice({
+                tone: 'success',
+                text: t('noticeCleared', { size: formatBytes(reclaimed) }),
+              })
+            }
+            await runScan({ quiet: true })
+          }
+        } catch (error) {
+          if (isAbortError(error)) {
+            setNotice({
+              tone: 'neutral',
+              text: t('noticeCancelledProgress', { done: results.length, total: ids.length }),
+            })
+          } else {
+            setNotice({
+              tone: 'error',
+              text: t('noticeClearAllFailed', { count: ids.length }),
+              details: [describeError(error, t)],
+            })
+          }
+          if (!preview) await runScan({ quiet: true })
+        } finally {
+          if (clearAbortRef.current === controller) clearAbortRef.current = null
+          setClearing(false)
+          setClearProgress(null)
+        }
       }
 
-      function failureDetails(failed, translate) {
-        const lines = failed.map((result) => {
-          const name = translate(`cat.${result.id}.name`)
-          const message = result.error ? String(result.error) : translate('error.unknown')
-          return `${name}: ${message}`
-        })
-        const details = lines.slice(0, 4)
-        if (lines.length > 4) details.push(translate('noticeMore', { count: lines.length - 4 }))
-        return details
-      }
-
-      function renderRiskTag(category) {
-        if (!category.risk || category.risk === 'safe') return null
-        return h('span', { className: 'dsc-tag', 'data-risk': category.risk }, t(`risk.${category.risk}`))
-      }
-
-      function renderRow(category) {
-        const selectable = isSelectable(category)
-        const disabled = locked || !selectable
-        const checked = selectable && selected !== null && selected.has(category.id)
-        const paths = Array.isArray(category.displayPaths) ? category.displayPaths : []
-        const pathText = pathSummary(paths)
+      function renderNoticeBox(value) {
+        if (!value) return null
+        const details = Array.isArray(value.details) ? value.details.filter(Boolean) : []
         return h(
-          'li',
-          { key: category.id },
+          'div',
+          {
+            className: 'dsc-notice',
+            'data-tone': value.tone,
+            role: value.tone === 'error' ? 'alert' : 'status',
+          },
           h(
-            'label',
-            { className: 'dsc-row', 'data-disabled': disabled ? 'true' : 'false' },
-            h('input', {
-              type: 'checkbox',
-              className: 'dsc-check',
-              checked,
-              disabled,
-              onChange: () => toggle(category.id),
-            }),
-            h(
-              'span',
-              { className: 'dsc-row-main' },
-              h(
-                'span',
-                { className: 'dsc-row-top' },
-                h('span', { className: 'dsc-name' }, t(`cat.${category.id}.name`)),
-                renderRiskTag(category),
-                category.ageDays
-                  ? h('span', { className: 'dsc-tag dsc-tag-age' }, t('ageTag', { days: category.ageDays }))
-                  : null,
-                category.error
-                  ? h('span', { className: 'dsc-tag dsc-tag-error', title: category.error }, t('unreadable'))
-                  : null,
-              ),
-              h('span', { className: 'dsc-desc' }, t(`cat.${category.id}.desc`)),
-              pathText ? h('span', { className: 'dsc-path', title: paths.join('\n') }, pathText) : null,
-            ),
-            h(
-              'span',
-              { className: 'dsc-row-size' },
-              category.error
-                ? h('span', { className: 'dsc-size-error' }, t('unreadable'))
-                : h(
-                    React.Fragment,
-                    null,
-                    h('span', { className: 'dsc-size-value' }, formatBytes(category.bytes)),
-                    Number(category.files) > 0
-                      ? h(
-                          'span',
-                          { className: 'dsc-size-files' },
-                          t('files', { count: formatCount(category.files) }),
-                        )
-                      : null,
-                  ),
-            ),
+            'div',
+            { className: 'dsc-notice-head' },
+            h('span', { className: 'dsc-notice-dot', 'aria-hidden': 'true' }),
+            h('p', { className: 'dsc-notice-title' }, value.text),
           ),
+          details.length > 0
+            ? h(
+                'details',
+                { className: 'dsc-details' },
+                h('summary', null, t('noticeDetails')),
+                h(
+                  'ul',
+                  null,
+                  details.map((line, index) => h('li', { key: index }, String(line))),
+                ),
+              )
+            : null,
         )
       }
 
-      const visible = categories.filter(
-        (category) => category.error || (category.exists === true && Number(category.bytes) > 0),
-      )
-      const groupKeys = []
-      for (const category of visible) {
-        if (!groupKeys.includes(category.group)) groupKeys.push(category.group)
-      }
-      groupKeys.sort((left, right) => (GROUP_ORDER[left] ?? 99) - (GROUP_ORDER[right] ?? 99))
-      const groups = groupKeys.map((group) =>
-        h(
+      function renderState(options) {
+        return h(
           'div',
-          { className: 'dsc-group', key: group },
-          h('h3', { className: 'dsc-group-title' }, t(`group.${group}`)),
-          h(
-            'ul',
-            { className: 'dsc-rows' },
-            visible
-              .filter((category) => category.group === group)
-              .sort((left, right) => (Number(right.bytes) || 0) - (Number(left.bytes) || 0))
-              .map((category) => renderRow(category)),
-          ),
-        ),
-      )
+          {
+            className: `dsc-state${options.error ? ' dsc-state-error' : ''}`,
+            role: options.error ? 'alert' : 'status',
+          },
+          h('h4', { className: 'dsc-state-title' }, options.title),
+          options.body ? h('p', { className: 'dsc-state-body' }, options.body) : null,
+          options.action
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn',
+                  onClick: options.action.onClick,
+                  disabled: options.action.disabled === true,
+                },
+                options.action.label,
+              )
+            : null,
+        )
+      }
 
-      const head = h(
-        'header',
-        { className: 'dsc-head' },
-        h('h2', { className: 'dsc-title', ref: headingRef, tabIndex: -1 }, t('title')),
-        h('p', { className: 'dsc-lede' }, t('lede')),
-      )
-
-      let body
-      if (state.status === 'loading') {
-        body = h(
+      function renderLoading(label) {
+        return h(
           'div',
           { className: 'dsc-loading', role: 'status' },
-          h('p', { className: 'dsc-loading-text' }, t('loading')),
-          h('div', { className: 'dsc-skeleton dsc-skeleton-hero', 'aria-hidden': 'true' }),
-          h('div', { className: 'dsc-skeleton dsc-skeleton-row', 'aria-hidden': 'true' }),
-          h('div', { className: 'dsc-skeleton dsc-skeleton-row', 'aria-hidden': 'true' }),
-          h('div', { className: 'dsc-skeleton dsc-skeleton-row', 'aria-hidden': 'true' }),
+          h('p', { className: 'dsc-loading-text' }, label),
+          h('div', { className: 'dsc-skeleton dsc-skeleton-hero' }),
+          h('div', { className: 'dsc-skeleton dsc-skeleton-row' }),
+          h('div', { className: 'dsc-skeleton dsc-skeleton-row' }),
         )
-      } else if (state.status === 'error') {
-        body = h(
+      }
+
+      function refreshGlyph() {
+        return h(
+          'svg',
+          {
+            className: 'dsc-refresh-icon',
+            viewBox: '0 0 16 16',
+            fill: 'none',
+            'aria-hidden': 'true',
+          },
+          h('path', {
+            d: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3',
+            stroke: 'currentColor',
+            strokeWidth: '1.5',
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          }),
+        )
+      }
+
+      function renderTabs() {
+        return h(
           'div',
-          { className: 'dsc-state dsc-state-error', role: 'alert' },
-          h('p', { className: 'dsc-state-title' }, t('errorTitle')),
-          h('p', { className: 'dsc-state-body' }, state.message || t('errorUnknown')),
-          h('button', { type: 'button', className: 'dsc-btn dsc-btn-primary', onClick: retry }, t('retry')),
+          {
+            className: 'dsc-tabs',
+            role: 'tablist',
+            'aria-label': t('tabsLabel'),
+            onKeyDown: handleTabKeyDown,
+          },
+          TABS.map((item) =>
+            h(
+              'button',
+              {
+                key: item.id,
+                type: 'button',
+                role: 'tab',
+                id: `dsc-tab-${item.id}`,
+                'aria-selected': tab === item.id ? 'true' : 'false',
+                'aria-controls': `dsc-panel-${item.id}`,
+                tabIndex: tab === item.id ? 0 : -1,
+                className: 'dsc-tab',
+                ref: (node) => {
+                  tabRefs.current[item.id] = node
+                },
+                onClick: () => selectTab(item.id),
+              },
+              t(item.label),
+            ),
+          ),
         )
-      } else {
-        const diskCard = h(
-          'section',
-          { className: 'dsc-hero', 'aria-label': t('diskTitle') },
+      }
+
+      function renderDiskHero() {
+        if (!disk) {
+          return h(
+            'div',
+            { className: 'dsc-hero' },
+            h(
+              'div',
+              { className: 'dsc-hero-head' },
+              h(
+                'div',
+                { className: 'dsc-hero-copy' },
+                h('p', { className: 'dsc-hero-title' }, t('diskTitle')),
+                h('p', { className: 'dsc-hero-sub' }, t('diskUnknown')),
+              ),
+            ),
+          )
+        }
+        const percent = percentOf(disk)
+        const high = percent !== null && percent >= 90
+        return h(
+          'div',
+          { className: 'dsc-hero' },
           h(
             'div',
             { className: 'dsc-hero-head' },
             h(
               'div',
               { className: 'dsc-hero-copy' },
-              h('h3', { className: 'dsc-hero-title' }, t('diskTitle')),
+              h('p', { className: 'dsc-hero-title' }, t('diskTitle')),
               h(
                 'p',
                 { className: 'dsc-hero-sub' },
-                state.disk
-                  ? t('diskUsed', {
-                      used: formatBytes(state.disk.used),
-                      total: formatBytes(state.disk.total),
-                      free: formatBytes(state.disk.free),
-                    })
-                  : t('diskUnknown'),
-              ),
-            ),
-            percent === null
-              ? null
-              : h(
-                  'span',
-                  { className: 'dsc-hero-badge', 'data-high': high ? 'true' : 'false' },
-                  t('diskPercent', { percent }),
-                ),
-          ),
-          percent === null
-            ? null
-            : h(
-                'div',
-                {
-                  className: 'dsc-disk-track',
-                  role: 'progressbar',
-                  'aria-valuemin': 0,
-                  'aria-valuemax': 100,
-                  'aria-valuenow': percent,
-                  'aria-label': t('diskAria'),
-                },
-                h('div', {
-                  className: 'dsc-disk-fill',
-                  'data-high': high ? 'true' : 'false',
-                  style: { width: `${percent}%` },
+                t('diskUsed', {
+                  used: formatBytes(disk.used),
+                  total: formatBytes(disk.total),
+                  free: formatBytes(disk.free),
                 }),
               ),
-        )
-
-        const noticeView = notice
-          ? h(
-              'div',
-              {
-                className: 'dsc-notice',
-                'data-tone': notice.tone,
-                role: notice.tone === 'success' ? 'status' : 'alert',
-              },
-              h(
-                'div',
-                { className: 'dsc-notice-head' },
-                h('span', { className: 'dsc-notice-dot', 'aria-hidden': 'true' }),
-                h('p', { className: 'dsc-notice-title' }, notice.title),
-              ),
-              Array.isArray(notice.details) && notice.details.length > 0
-                ? h(
-                    'details',
-                    { className: 'dsc-details' },
-                    h('summary', null, t('noticeDetails')),
-                    h(
-                      'ul',
-                      null,
-                      notice.details.map((line, index) => h('li', { key: index }, line)),
-                    ),
-                  )
-                : null,
-            )
-          : null
-
-        const toolbar = h(
-          'div',
-          { className: 'dsc-tools', role: 'group', 'aria-label': t('toolsLabel') },
+            ),
+            h(
+              'span',
+              { className: 'dsc-hero-badge', 'data-high': high ? 'true' : 'false' },
+              t('diskPercent', { percent: percent ?? 0 }),
+            ),
+          ),
           h(
             'div',
-            { className: 'dsc-tools-actions' },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsc-btn',
-                disabled: locked || selectableRows.length === 0 || allSelected,
-                onClick: selectAll,
-              },
-              t('selectAll'),
-            ),
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsc-btn',
-                disabled: locked || chosen.length === 0,
-                onClick: selectNone,
-              },
-              t('selectNone'),
-            ),
-          ),
-          h(
-            'button',
             {
-              type: 'button',
-              className: 'dsc-btn dsc-refresh',
-              'data-spinning': scanning ? 'true' : 'false',
-              disabled: !canRefresh,
-              onClick: refresh,
+              className: 'dsc-disk-track',
+              role: 'progressbar',
+              'aria-label': t('diskAria'),
+              'aria-valuemin': 0,
+              'aria-valuemax': 100,
+              'aria-valuenow': percent ?? 0,
             },
-            h(
-              'svg',
-              {
-                className: 'dsc-refresh-icon',
-                viewBox: '0 0 16 16',
-                width: 16,
-                height: 16,
-                'aria-hidden': 'true',
-                focusable: 'false',
-              },
-              h('path', {
-                d: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9',
-                fill: 'none',
-                stroke: 'currentColor',
-                strokeWidth: 1.5,
-                strokeLinecap: 'round',
-              }),
-              h('path', {
-                d: 'M13.5 2.5v3.2h-3.2',
-                fill: 'none',
-                stroke: 'currentColor',
-                strokeWidth: 1.5,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-              }),
-            ),
-            scanning ? t('refreshing') : t('refresh'),
+            h('div', {
+              className: 'dsc-disk-fill',
+              'data-high': high ? 'true' : 'false',
+              style: { width: `${percent ?? 0}%` },
+            }),
           ),
         )
+      }
 
-        const content =
-          visible.length === 0 && !scanning
+      function renderRow(category) {
+        const selectable = isSelectable(category)
+        const checked = selectedSet.has(category.id)
+        const name = t(`cat.${category.id}.name`)
+        const description = t(`cat.${category.id}.desc`)
+        const paths = pathSummary(category.displayPaths)
+        const disabled = !selectable || clearing
+        return h(
+          'li',
+          { key: category.id },
+          h(
+            'label',
+            {
+              className: 'dsc-row',
+              'data-disabled': selectable ? 'false' : 'true',
+            },
+            h('input', {
+              type: 'checkbox',
+              className: 'dsc-check',
+              checked,
+              disabled,
+              onChange: () => toggleSelected(category.id),
+              'aria-label': name,
+            }),
+            h(
+              'div',
+              { className: 'dsc-row-main' },
+              h(
+                'div',
+                { className: 'dsc-row-top' },
+                h('span', { className: 'dsc-name' }, name),
+                category.risk && category.risk !== 'safe'
+                  ? h(
+                      'span',
+                      { className: 'dsc-tag', 'data-risk': category.risk },
+                      t(`risk.${category.risk}`),
+                    )
+                  : null,
+                category.ageDays
+                  ? h(
+                      'span',
+                      { className: 'dsc-tag dsc-tag-age' },
+                      t('ageTag', { days: category.ageDays }),
+                    )
+                  : null,
+              ),
+              h('span', { className: 'dsc-desc' }, description),
+              paths
+                ? h(
+                    'span',
+                    {
+                      className: 'dsc-path',
+                      title: Array.isArray(category.displayPaths)
+                        ? category.displayPaths.join('\n')
+                        : undefined,
+                    },
+                    paths,
+                  )
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'dsc-row-size' },
+              category.error
+                ? h(
+                    'span',
+                    { className: 'dsc-size-error', title: category.error },
+                    t('unreadable'),
+                  )
+                : selectable
+                  ? [
+                      h(
+                        'span',
+                        { key: 'bytes', className: 'dsc-size-value' },
+                        formatBytes(category.bytes),
+                      ),
+                      h(
+                        'span',
+                        { key: 'files', className: 'dsc-size-files' },
+                        t('files', { count: formatCount(category.files) }),
+                      ),
+                    ]
+                  : h(
+                      'span',
+                      { className: 'dsc-size-files' },
+                      t('files', { count: formatCount(category.files || 0) }),
+                    ),
+            ),
+          ),
+        )
+      }
+
+      function renderCleanPanel() {
+        const available = categories.filter(
+          (category) => category && (category.exists === true || category.error),
+        )
+        const normalizedQuery = query.trim().toLowerCase()
+        const visible = available
+          .filter((category) => {
+            if (!normalizedQuery) return true
+            const name = String(t(`cat.${category.id}.name`)).toLowerCase()
+            const description = String(t(`cat.${category.id}.desc`)).toLowerCase()
+            const paths = Array.isArray(category.displayPaths)
+              ? category.displayPaths.join(' ').toLowerCase()
+              : ''
+            return (
+              name.includes(normalizedQuery) ||
+              description.includes(normalizedQuery) ||
+              paths.includes(normalizedQuery) ||
+              String(category.id).toLowerCase().includes(normalizedQuery)
+            )
+          })
+          .sort((left, right) => {
+            if (sortBy === 'name') {
+              return String(t(`cat.${left.id}.name`)).localeCompare(String(t(`cat.${right.id}.name`)))
+            }
+            return (Number(right.bytes) || 0) - (Number(left.bytes) || 0)
+          })
+        const selectableCategories = available.filter(isSelectable)
+        const safeSelectable = selectableCategories.filter((category) => category.risk === 'safe')
+        const selectedCategories = selectableCategories.filter((category) => selectedSet.has(category.id))
+        const selectedBytes = selectedCategories.reduce(
+          (sum, category) => sum + (Number(category.bytes) || 0),
+          0,
+        )
+        const canClear = selectedCategories.length > 0 && !scanning && !clearing
+
+        let body = null
+        if (scanStatus === 'loading') {
+          body = renderLoading(t('loading'))
+        } else if (scanStatus === 'error') {
+          body = renderState({
+            error: true,
+            title: t('errorTitle'),
+            body: scanError || t('errorUnknown'),
+            action: { label: t('retry'), onClick: () => runScan() },
+          })
+        } else if (scanStatus === 'cancelled') {
+          body = renderState({
+            title: t('noticeCancelled'),
+            action: { label: t('retry'), onClick: () => runScan() },
+          })
+        } else if (available.length === 0) {
+          body = renderState({
+            title: t('emptyTitle'),
+            body: t('emptyBody'),
+            action: { label: t('refresh'), onClick: () => runScan(), disabled: scanning },
+          })
+        } else if (visible.length === 0) {
+          body = renderState({
+            title: t('noMatchesTitle'),
+            body: t('noMatchesBody'),
+          })
+        } else {
+          const grouped = new Map()
+          for (const category of visible) {
+            const group = category.group || 'dev'
+            if (!grouped.has(group)) grouped.set(group, [])
+            grouped.get(group).push(category)
+          }
+          const ordered = [...grouped.entries()].sort(
+            (left, right) => (GROUP_ORDER[left[0]] ?? 99) - (GROUP_ORDER[right[0]] ?? 99),
+          )
+          body = h(
+            'div',
+            { className: 'dsc-groups' },
+            ordered.map(([group, items]) => {
+              const totalBytes = items.reduce(
+                (sum, category) => sum + (Number(category.bytes) || 0),
+                0,
+              )
+              return h(
+                'section',
+                { key: group, className: 'dsc-group', 'aria-labelledby': `dsc-group-${group}` },
+                h(
+                  'div',
+                  { className: 'dsc-group-head' },
+                  h('h4', { className: 'dsc-group-title', id: `dsc-group-${group}` }, t(`group.${group}`)),
+                  h(
+                    'span',
+                    { className: 'dsc-group-summary' },
+                    t('groupSummary', {
+                      count: items.length,
+                      size: formatBytes(totalBytes),
+                    }),
+                  ),
+                ),
+                h('ul', { className: 'dsc-rows' }, items.map(renderRow)),
+              )
+            }),
+          )
+        }
+
+        const progress = clearing && clearProgress ? clearProgress : null
+        const percent =
+          progress && progress.total > 0
+            ? Math.min(100, Math.round((progress.done / progress.total) * 100))
+            : 0
+
+        return h(
+          'div',
+          {
+            className: 'dsc-panel',
+            role: 'tabpanel',
+            id: 'dsc-panel-clean',
+            'aria-labelledby': 'dsc-tab-clean',
+            tabIndex: -1,
+          },
+          renderDiskHero(),
+          renderNoticeBox(notice),
+          h(
+            'div',
+            { className: 'dsc-tools' },
+            h(
+              'div',
+              { className: 'dsc-tools-filter' },
+              h('input', {
+                type: 'search',
+                className: 'dsc-search',
+                value: query,
+                placeholder: t('searchPlaceholder'),
+                'aria-label': t('searchLabel'),
+                onChange: (event) => setQuery(event.target.value),
+              }),
+              h(
+                'select',
+                {
+                  className: 'dsc-select',
+                  value: sortBy,
+                  'aria-label': t('sortLabel'),
+                  onChange: (event) => setSortBy(event.target.value),
+                },
+                h('option', { value: 'size' }, t('sortSize')),
+                h('option', { value: 'name' }, t('sortName')),
+              ),
+              h(
+                'label',
+                { className: 'dsc-dryrun' },
+                h('input', {
+                  type: 'checkbox',
+                  className: 'dsc-check',
+                  checked: dryRun,
+                  disabled: clearing,
+                  onChange: (event) => setDryRun(event.target.checked),
+                }),
+                t('dryRunLabel'),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dsc-tools-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn',
+                  disabled: clearing || scanning || safeSelectable.length === 0,
+                  onClick: selectSafe,
+                },
+                t('selectSafe'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn',
+                  disabled: clearing || selectedSet.size === 0,
+                  onClick: selectNone,
+                },
+                t('selectNone'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn dsc-refresh',
+                  disabled: clearing || scanning,
+                  'data-spinning': scanning ? 'true' : 'false',
+                  onClick: () => runScan(),
+                },
+                refreshGlyph(),
+                t(scanning ? 'refreshing' : 'refresh'),
+              ),
+              scanning
+                ? h(
+                    'button',
+                    { type: 'button', className: 'dsc-btn', onClick: cancelScan },
+                    t('cancelScan'),
+                  )
+                : null,
+              clearing
+                ? h(
+                    'button',
+                    { type: 'button', className: 'dsc-btn', onClick: cancelClear },
+                    t('cancelClear'),
+                  )
+                : null,
+            ),
+          ),
+          dryRun ? h('p', { className: 'dsc-hint' }, t('dryRunHint')) : null,
+          body,
+          progress
             ? h(
                 'div',
-                { className: 'dsc-state', role: 'status' },
-                h('p', { className: 'dsc-state-title' }, t('emptyTitle')),
-                h('p', { className: 'dsc-state-body' }, t('emptyBody')),
+                {
+                  className: 'dsc-progress',
+                  role: 'progressbar',
+                  'aria-label': t('dialogClearingLabel'),
+                  'aria-valuemin': 0,
+                  'aria-valuemax': progress.total,
+                  'aria-valuenow': progress.done,
+                },
+                h(
+                  'div',
+                  { className: 'dsc-progress-label' },
+                  h(
+                    'span',
+                    null,
+                    t('dialogClearing', { done: progress.done, total: progress.total }),
+                  ),
+                  h('span', null, `${percent}%`),
+                ),
+                h(
+                  'div',
+                  { className: 'dsc-progress-track' },
+                  h('div', { className: 'dsc-progress-fill', style: { width: `${percent}%` } }),
+                ),
               )
-            : h('div', { className: 'dsc-groups' }, groups)
-
-        const actionBar =
-          selectableRows.length > 0
+            : null,
+          available.length > 0
             ? h(
                 'div',
                 { className: 'dsc-actionbar' },
@@ -1011,12 +1895,12 @@ window.__ModuleLoader__.load({
                   h(
                     'span',
                     { className: 'dsc-action-count' },
-                    t('selectedCount', { count: chosen.length }),
+                    t('selectedCount', { count: selectedCategories.length }),
                   ),
                   h(
                     'span',
                     { className: 'dsc-action-bytes' },
-                    t('approxFree', { size: formatBytes(chosenBytes) }),
+                    t('approxFree', { size: formatBytes(selectedBytes) }),
                   ),
                 ),
                 h(
@@ -1030,167 +1914,660 @@ window.__ModuleLoader__.load({
                   t('clear'),
                 ),
               )
-            : null
-
-        const footnotes = h(
-          'div',
-          { className: 'dsc-footnotes' },
-          h('p', { className: 'dsc-footnote' }, t('footnoteOne')),
-          h('p', { className: 'dsc-footnote' }, t('footnoteTwo')),
+            : null,
+          h(
+            'div',
+            { className: 'dsc-footnotes' },
+            h('p', { className: 'dsc-footnote' }, t('footnoteOne')),
+            h('p', { className: 'dsc-footnote' }, t('footnoteTwo')),
+          ),
         )
-
-        body = h(React.Fragment, null, diskCard, noticeView, toolbar, content, actionBar, footnotes)
       }
 
-      const hasRisk = chosen.some((category) => category.risk !== 'safe')
-      const dialog = confirmOpen
-        ? ReactDOM.createPortal(
-            h(
-              'div',
-              {
-                className: 'dsc-overlay',
-                onClick: () => {
-                  if (!busy) setConfirmOpen(false)
-                },
-              },
-              h('div', { className: 'dsc-mask', 'aria-hidden': 'true' }),
+      function renderTrashPanel() {
+        const entries = trash.entries || []
+        const loading = trash.status === 'loading' || trash.status === 'idle'
+        const busy = trashBusyId !== null || trashBusyAction !== null
+        const retentionDays = settings?.trashRetentionDays ?? DEFAULT_SETTINGS.trashRetentionDays
+
+        let body = null
+        if (loading) {
+          body = renderLoading(t('trashLoading'))
+        } else if (trash.status === 'error') {
+          body = renderState({
+            error: true,
+            title: t('trashFailed'),
+            body: trash.error || t('errorUnknown'),
+            action: { label: t('retry'), onClick: loadTrash },
+          })
+        } else if (entries.length === 0) {
+          body = renderState({
+            title: t('trashEmptyTitle'),
+            body: t('trashEmptyBody'),
+            action: { label: t('trashRefresh'), onClick: loadTrash },
+          })
+        } else {
+          body = h(
+            'ul',
+            { className: 'dsc-list' },
+            entries.map((entry) =>
               h(
-                'div',
-                {
-                  ref: dialogRef,
-                  className: 'dsc-dialog',
-                  role: 'dialog',
-                  'aria-modal': 'true',
-                  'aria-labelledby': 'dsc-dialog-title',
-                  'aria-describedby': 'dsc-dialog-desc',
-                  'aria-busy': busy ? 'true' : 'false',
-                  tabIndex: -1,
-                  onClick: (event) => event.stopPropagation(),
-                },
+                'li',
+                { key: entry.id },
                 h(
                   'div',
-                  { className: 'dsc-dialog-head' },
-                  h('h2', { id: 'dsc-dialog-title', className: 'dsc-dialog-title' }, t('dialogTitle')),
-                  h('p', { id: 'dsc-dialog-desc', className: 'dsc-dialog-desc' }, t('dialogDesc')),
-                ),
-                h(
-                  'ul',
-                  { className: 'dsc-confirm-list' },
-                  chosen.map((category) =>
+                  { className: 'dsc-card' },
+                  h(
+                    'div',
+                    { className: 'dsc-item-head' },
                     h(
-                      'li',
-                      { key: category.id, className: 'dsc-confirm-item' },
+                      'div',
+                      { className: 'dsc-item-copy' },
+                      h('span', { className: 'dsc-item-title' }, t(`cat.${entry.categoryId}.name`)),
                       h(
                         'span',
-                        { className: 'dsc-confirm-name' },
-                        t(`cat.${category.id}.name`),
-                        renderRiskTag(category),
+                        { className: 'dsc-item-meta' },
+                        `${formatBytes(entry.bytes)} · ${t('files', { count: formatCount(entry.files) })}`,
                       ),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'dsc-btn',
+                        disabled: busy,
+                        onClick: () => restoreTrashEntry(entry.id),
+                      },
+                      trashBusyId === entry.id ? t('trashRestoring') : t('trashRestore'),
+                    ),
+                  ),
+                  h(
+                    'div',
+                    { className: 'dsc-item-dates' },
+                    `${t('trashCreatedAt', { date: formatDateTime(entry.createdAt) })} · ${t('trashExpires', {
+                      date: formatDateTime(entry.expiresAt),
+                    })}`,
+                  ),
+                  pathSummary(entry.paths)
+                    ? h('div', { className: 'dsc-path' }, pathSummary(entry.paths))
+                    : null,
+                ),
+              ),
+            ),
+          )
+        }
+
+        return h(
+          'div',
+          {
+            className: 'dsc-panel',
+            role: 'tabpanel',
+            id: 'dsc-panel-trash',
+            'aria-labelledby': 'dsc-tab-trash',
+            tabIndex: -1,
+          },
+          h(
+            'div',
+            { className: 'dsc-panel-head' },
+            h('h3', { className: 'dsc-panel-title' }, t('trashTitle')),
+            h('p', { className: 'dsc-panel-desc' }, t('trashDesc', { days: retentionDays })),
+          ),
+          renderNoticeBox(notice),
+          h(
+            'div',
+            { className: 'dsc-panel-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsc-btn dsc-refresh',
+                disabled: loading || busy,
+                'data-spinning': loading ? 'true' : 'false',
+                onClick: loadTrash,
+              },
+              refreshGlyph(),
+              t('trashRefresh'),
+            ),
+            entries.length > 0
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsc-btn dsc-btn-danger',
+                    disabled: loading || busy || confirmTrashEmpty,
+                    onClick: () => setConfirmTrashEmpty(true),
+                  },
+                  t('trashEmptyAll'),
+                )
+              : null,
+          ),
+          confirmTrashEmpty
+            ? h(
+                'div',
+                { className: 'dsc-inline-confirm', role: 'group', 'aria-label': t('trashEmptyAll') },
+                h('span', null, t('trashEmptyConfirm')),
+                h(
+                  'div',
+                  { className: 'dsc-inline-actions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsc-btn',
+                      disabled: trashBusyAction !== null,
+                      onClick: () => setConfirmTrashEmpty(false),
+                    },
+                    t('dialogCancel'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsc-btn dsc-btn-primary',
+                      disabled: trashBusyAction !== null,
+                      onClick: emptyTrash,
+                    },
+                    trashBusyAction === 'empty' ? t('trashLoading') : t('trashEmptyAll'),
+                  ),
+                ),
+              )
+            : null,
+          body,
+        )
+      }
+
+      function historyResultLine(result) {
+        const parts = [String(t(`cat.${result.id}.name`))]
+        if (result.error) parts.push(String(result.error).split('\n')[0])
+        if (Number(result.reclaimed) > 0) parts.push(formatBytes(result.reclaimed))
+        if (Number(result.moved) > 0) {
+          parts.push(t('movedSummary', { size: formatBytes(result.moved) }))
+        }
+        if (Number(result.skippedCount) > 0) {
+          parts.push(t('historySkipped', { count: formatCount(result.skippedCount) }))
+        }
+        return parts.join(' · ')
+      }
+
+      function renderHistoryPanel() {
+        const entries = history.entries || []
+        const loading = history.status === 'loading' || history.status === 'idle'
+        const stats = history.stats || {
+          runs: 0,
+          totalReclaimed: 0,
+          totalMoved: 0,
+          lastRunAt: null,
+        }
+
+        let body = null
+        if (loading) {
+          body = renderLoading(t('historyLoading'))
+        } else if (history.status === 'error') {
+          body = renderState({
+            error: true,
+            title: t('historyLoadFailed'),
+            body: history.error || t('errorUnknown'),
+            action: { label: t('retry'), onClick: loadHistory },
+          })
+        } else if (entries.length === 0) {
+          body = renderState({
+            title: t('historyEmptyTitle'),
+            body: t('historyEmptyBody'),
+          })
+        } else {
+          body = h(
+            'ul',
+            { className: 'dsc-list' },
+            entries.map((entry) =>
+              h(
+                'li',
+                { key: entry.id },
+                h(
+                  'div',
+                  { className: 'dsc-card' },
+                  h(
+                    'div',
+                    { className: 'dsc-item-head' },
+                    h(
+                      'div',
+                      { className: 'dsc-item-copy' },
+                      h('span', { className: 'dsc-item-title' }, formatDateTime(entry.at)),
                       h(
                         'span',
-                        { className: 'dsc-confirm-size' },
-                        formatBytes(category.bytes),
+                        { className: 'dsc-item-meta' },
+                        `${entry.trigger === 'auto' ? t('historyAuto') : t('historyManual')} · ${t(
+                          'historyReclaimed',
+                        )}: ${formatBytes(entry.reclaimed)} · ${t('historyMoved')}: ${formatBytes(
+                          entry.moved,
+                        )}${
+                          Number(entry.skipped) > 0
+                            ? ` · ${t('historySkipped', { count: formatCount(entry.skipped) })}`
+                            : ''
+                        }`,
                       ),
                     ),
                   ),
-                ),
-                h(
-                  'p',
-                  { className: 'dsc-confirm-total' },
-                  t('dialogTotal', {
-                    count: chosen.length,
-                    size: formatBytes(chosenBytes),
-                  }),
-                ),
-                hasRisk
-                  ? h('p', { className: 'dsc-confirm-warning' }, t('dialogRisk'))
-                  : null,
-                clearing
-                  ? h(
-                      'div',
-                      { className: 'dsc-progress' },
-                      h(
-                        'div',
-                        { className: 'dsc-progress-label' },
+                  Array.isArray(entry.results) && entry.results.length > 0
+                    ? h(
+                        'details',
+                        { className: 'dsc-details' },
+                        h('summary', null, t('noticeDetails')),
                         h(
-                          'span',
+                          'ul',
                           null,
-                          t('dialogClearing', {
-                            done: clearing.done,
-                            total: clearing.total,
-                          }),
+                          entry.results.map((result, index) =>
+                            h('li', { key: index }, historyResultLine(result)),
+                          ),
                         ),
-                        h(
-                          'span',
-                          null,
-                          `${Math.round(
-                            (clearing.total > 0 ? clearing.done / clearing.total : 0) * 100,
-                          )}%`,
-                        ),
-                      ),
-                      h(
-                        'div',
-                        {
-                          className: 'dsc-progress-track',
-                          role: 'progressbar',
-                          'aria-valuemin': 0,
-                          'aria-valuemax': clearing.total,
-                          'aria-valuenow': clearing.done,
-                          'aria-label': t('dialogClearingLabel'),
-                        },
-                        h('div', {
-                          className: 'dsc-progress-fill',
-                          style: {
-                            width: `${
-                              clearing.total > 0
-                                ? (clearing.done / clearing.total) * 100
-                                : 0
-                            }%`,
-                          },
-                        }),
-                      ),
-                    )
-                  : h(
-                      'div',
-                      { className: 'dsc-dialog-actions' },
-                      h(
-                        'button',
-                        {
-                          ref: cancelRef,
-                          type: 'button',
-                          className: 'dsc-btn',
-                          onClick: () => setConfirmOpen(false),
-                        },
-                        t('dialogCancel'),
-                      ),
-                      h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: 'dsc-btn dsc-btn-danger',
-                          onClick: () => {
-                            void performClear()
-                          },
-                        },
-                        t('dialogConfirm'),
-                      ),
-                    ),
+                      )
+                    : null,
+                ),
               ),
             ),
-            document.body,
           )
-        : null
+        }
+
+        return h(
+          'div',
+          {
+            className: 'dsc-panel',
+            role: 'tabpanel',
+            id: 'dsc-panel-history',
+            'aria-labelledby': 'dsc-tab-history',
+            tabIndex: -1,
+          },
+          h(
+            'div',
+            { className: 'dsc-panel-head' },
+            h('h3', { className: 'dsc-panel-title' }, t('historyTitle')),
+            h('p', { className: 'dsc-panel-desc' }, t('historyDesc')),
+          ),
+          renderNoticeBox(notice),
+          h(
+            'div',
+            { className: 'dsc-panel-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsc-btn dsc-refresh',
+                disabled: loading || historyBusy,
+                'data-spinning': loading ? 'true' : 'false',
+                onClick: loadHistory,
+              },
+              refreshGlyph(),
+              t('trashRefresh'),
+            ),
+            entries.length > 0
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsc-btn dsc-btn-danger',
+                    disabled: loading || historyBusy || confirmHistoryClear,
+                    onClick: () => setConfirmHistoryClear(true),
+                  },
+                  t('historyClear'),
+                )
+              : null,
+          ),
+          confirmHistoryClear
+            ? h(
+                'div',
+                { className: 'dsc-inline-confirm', role: 'group', 'aria-label': t('historyClear') },
+                h('span', null, t('historyClearConfirm')),
+                h(
+                  'div',
+                  { className: 'dsc-inline-actions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsc-btn',
+                      disabled: historyBusy,
+                      onClick: () => setConfirmHistoryClear(false),
+                    },
+                    t('dialogCancel'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dsc-btn dsc-btn-primary',
+                      disabled: historyBusy,
+                      onClick: clearHistory,
+                    },
+                    historyBusy ? t('historyClearing') : t('dialogConfirm'),
+                  ),
+                ),
+              )
+            : null,
+          h(
+            'div',
+            { className: 'dsc-stat-grid' },
+            h(
+              'div',
+              { className: 'dsc-stat-card' },
+              h('span', { className: 'dsc-stat-label' }, t('historyRuns')),
+              h('span', { className: 'dsc-stat-value' }, formatCount(stats.runs)),
+            ),
+            h(
+              'div',
+              { className: 'dsc-stat-card' },
+              h('span', { className: 'dsc-stat-label' }, t('historyReclaimed')),
+              h('span', { className: 'dsc-stat-value' }, formatBytes(stats.totalReclaimed)),
+            ),
+            h(
+              'div',
+              { className: 'dsc-stat-card' },
+              h('span', { className: 'dsc-stat-label' }, t('historyMoved')),
+              h('span', { className: 'dsc-stat-value' }, formatBytes(stats.totalMoved)),
+            ),
+          ),
+          stats.lastRunAt
+            ? h(
+                'p',
+                { className: 'dsc-hint' },
+                t('historyLastRun', { date: formatDateTime(stats.lastRunAt) }),
+              )
+            : null,
+          body,
+        )
+      }
+
+      function renderSettingsPanel() {
+        const loading = settingsStatus === 'loading' || settingsStatus === 'idle'
+        const busy = settingsSaving
+        const saveDisabled = settingsSaving || clearing
+
+        function numberField(key, labelKey, hintKey, min, max, integer) {
+          return h(
+            'label',
+            { className: 'dsc-field', key },
+            h('span', { className: 'dsc-field-label' }, t(labelKey)),
+            h('input', {
+              className: 'dsc-input',
+              type: 'number',
+              min,
+              max,
+              step: integer ? 1 : 'any',
+              inputMode: integer ? 'numeric' : 'decimal',
+              value: settingsDraft[key],
+              disabled: busy,
+              onChange: (event) => updateDraft({ [key]: event.target.value }),
+            }),
+            h('p', { className: 'dsc-hint' }, t(hintKey)),
+          )
+        }
+
+        function toggleField(key, labelKey, hintKey) {
+          return h(
+            'label',
+            { className: 'dsc-toggle', key },
+            h('input', {
+              type: 'checkbox',
+              className: 'dsc-check',
+              checked: Boolean(settingsDraft[key]),
+              disabled: busy,
+              onChange: (event) => updateDraft({ [key]: event.target.checked }),
+            }),
+            h(
+              'span',
+              { className: 'dsc-toggle-copy' },
+              h('span', { className: 'dsc-field-label' }, t(labelKey)),
+              h('span', { className: 'dsc-hint' }, t(hintKey)),
+            ),
+          )
+        }
+
+        let body = null
+        if (loading) {
+          body = renderLoading(t('settingsLoading'))
+        } else if (settingsStatus === 'error') {
+          body = renderState({
+            error: true,
+            title: t('settingsLoadFailed'),
+            body: settingsError || t('errorUnknown'),
+            action: { label: t('settingsRetry'), onClick: loadSettings },
+          })
+        } else if (!settingsDraft) {
+          body = renderState({
+            title: t('settingsLoadFailed'),
+            action: { label: t('settingsRetry'), onClick: loadSettings },
+          })
+        } else {
+          body = h(
+            'div',
+            { className: 'dsc-settings-form' },
+            renderNoticeBox(settingsMessage),
+            h(
+              'label',
+              { className: 'dsc-field' },
+              h('span', { className: 'dsc-field-label' }, t('settingsExclude')),
+              h('textarea', {
+                className: 'dsc-textarea',
+                rows: 4,
+                spellCheck: false,
+                value: settingsDraft.excludePathsText,
+                disabled: busy,
+                placeholder: '~/projects\n/tmp/my-cache',
+                onChange: (event) => updateDraft({ excludePathsText: event.target.value }),
+              }),
+              h('p', { className: 'dsc-hint' }, t('settingsExcludeHint')),
+            ),
+            h(
+              'div',
+              { className: 'dsc-form-grid' },
+              numberField('ageDays', 'settingsAge', 'settingsAgeHint', 1, 3650, true),
+              numberField('lockRetries', 'settingsLockRetries', 'settingsLockRetriesHint', 0, 10, true),
+              numberField(
+                'trashRetentionDays',
+                'settingsTrashRetention',
+                'settingsTrashRetentionHint',
+                1,
+                365,
+                true,
+              ),
+              numberField(
+                'historyLimit',
+                'settingsHistoryLimit',
+                'settingsHistoryLimitHint',
+                5,
+                500,
+                true,
+              ),
+            ),
+            toggleField('trashCaution', 'settingsTrashCaution', 'settingsTrashCautionHint'),
+            h(
+              'fieldset',
+              { className: 'dsc-fieldset' },
+              h('legend', { className: 'dsc-fieldset-legend' }, t('settingsAuto')),
+              toggleField('autoCleanEnabled', 'settingsAutoToggle', 'settingsAutoToggleHint'),
+              h(
+                'div',
+                { className: 'dsc-form-grid' },
+                numberField(
+                  'autoThresholdPercent',
+                  'settingsThreshold',
+                  'settingsThresholdHint',
+                  0,
+                  100,
+                  false,
+                ),
+                numberField(
+                  'autoIntervalMinutes',
+                  'settingsInterval',
+                  'settingsIntervalHint',
+                  5,
+                  10080,
+                  true,
+                ),
+                numberField(
+                  'autoMinCategoryMB',
+                  'settingsMinMB',
+                  'settingsMinMBHint',
+                  0,
+                  1048576,
+                  false,
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dsc-form-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn dsc-btn-primary',
+                  disabled: saveDisabled,
+                  onClick: saveSettings,
+                },
+                settingsSaving ? t('settingsSaving') : t('settingsSave'),
+              ),
+            ),
+          )
+        }
+
+        return h(
+          'div',
+          {
+            className: 'dsc-panel',
+            role: 'tabpanel',
+            id: 'dsc-panel-settings',
+            'aria-labelledby': 'dsc-tab-settings',
+            tabIndex: -1,
+          },
+          h(
+            'div',
+            { className: 'dsc-panel-head' },
+            h('h3', { className: 'dsc-panel-title' }, t('settingsTitle')),
+            h('p', { className: 'dsc-panel-desc' }, t('settingsDesc')),
+          ),
+          body,
+        )
+      }
+
+      function renderActivePanel() {
+        if (tab === 'trash') return renderTrashPanel()
+        if (tab === 'history') return renderHistoryPanel()
+        if (tab === 'settings') return renderSettingsPanel()
+        return renderCleanPanel()
+      }
+
+      function renderCleanDialog() {
+        if (!confirmOpen) return null
+        const chosen = categories.filter((category) => selectedSet.has(category.id) && isSelectable(category))
+        const totalBytes = chosen.reduce((sum, category) => sum + (Number(category.bytes) || 0), 0)
+        const hasCaution = chosen.some((category) => category.risk !== 'safe')
+        const trashRetention = settings?.trashRetentionDays ?? DEFAULT_SETTINGS.trashRetentionDays
+        const riskText = hasCaution
+          ? settings?.trashCaution === false
+            ? t('dialogRisk')
+            : t('dialogRiskTrash', { days: trashRetention })
+          : null
+        const dialog = h(
+          'div',
+          { className: 'dsc-overlay' },
+          h('div', {
+            className: 'dsc-mask',
+            onClick: () => setConfirmOpen(false),
+            'aria-hidden': 'true',
+          }),
+          h(
+            'div',
+            {
+              className: 'dsc-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-labelledby': 'dsc-confirm-title',
+              'aria-describedby': 'dsc-confirm-desc',
+              tabIndex: -1,
+              ref: confirmDialogRef,
+            },
+            h(
+              'div',
+              { className: 'dsc-dialog-head' },
+              h('h3', { className: 'dsc-dialog-title', id: 'dsc-confirm-title' }, t('dialogTitle')),
+              h(
+                'p',
+                { className: 'dsc-dialog-desc', id: 'dsc-confirm-desc' },
+                dryRun ? t('dryRunHint') : t('dialogDesc'),
+              ),
+            ),
+            h(
+              'ul',
+              { className: 'dsc-confirm-list' },
+              chosen.map((category) =>
+                h(
+                  'li',
+                  { key: category.id, className: 'dsc-confirm-item' },
+                  h(
+                    'span',
+                    { className: 'dsc-confirm-name' },
+                    t(`cat.${category.id}.name`),
+                    category.risk && category.risk !== 'safe'
+                      ? h(
+                          'span',
+                          { className: 'dsc-tag', 'data-risk': category.risk },
+                          t(`risk.${category.risk}`),
+                        )
+                      : null,
+                  ),
+                  h('span', { className: 'dsc-confirm-size' }, formatBytes(category.bytes)),
+                ),
+              ),
+            ),
+            h(
+              'p',
+              { className: 'dsc-confirm-total' },
+              t('dialogTotal', { count: chosen.length, size: formatBytes(totalBytes) }),
+            ),
+            riskText ? h('p', { className: 'dsc-confirm-warning' }, riskText) : null,
+            h(
+              'div',
+              { className: 'dsc-dialog-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn',
+                  onClick: () => setConfirmOpen(false),
+                },
+                t('dialogCancel'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsc-btn dsc-btn-primary',
+                  disabled: chosen.length === 0,
+                  onClick: () => performClear(chosen.map((category) => category.id), dryRun),
+                },
+                dryRun ? t('dialogConfirmPreview') : t('dialogConfirm'),
+              ),
+            ),
+          ),
+        )
+        return ReactDOM.createPortal(dialog, document.body)
+      }
 
       return h(
         'section',
         {
           className: 'dsc-root',
-          'aria-busy': scanning ? 'true' : 'false',
+          'aria-busy': scanning || clearing ? 'true' : 'false',
           'aria-label': t('title'),
         },
-        head,
-        body,
-        dialog,
+        h(
+          'div',
+          { className: 'dsc-head' },
+          h('h2', { className: 'dsc-title', tabIndex: -1 }, t('title')),
+          h('p', { className: 'dsc-lede' }, t('lede')),
+        ),
+        renderTabs(),
+        renderActivePanel(),
+        renderCleanDialog(),
       )
     }
 
@@ -1205,7 +2582,7 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const style = document.createElement('style')
         style.setAttribute('data-dsh-plugin', 'dsh-storage-cleaner')
-        style.textContent = CSS
+        style.textContent = CSS + CSS_EXTRA
         document.head.appendChild(style)
         return () => style.remove()
       }, 'storage-cleaner: styles')

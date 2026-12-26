@@ -1,8 +1,8 @@
 {
   "name": "dsh-storage-cleaner",
-  "version": "0.2.0-rc.1",
+  "version": "0.3.0-rc.1",
   "private": true,
-  "description": "Clean rebuildable DSH caches, developer caches, and stale temporary files from DSH Settings on Windows, macOS, and Linux.",
+  "description": "Clean rebuildable DSH caches, developer caches, and stale temporary files from DSH Settings on Windows, macOS, and Linux, with preview, recycle bin, history, and auto-clean.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -12,7 +12,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node test/platform.test.mjs && node test/host.test.mjs"
+    "check": "node --check index.js && node --check client.js",
+    "test": "node --check index.js && node --check client.js && node test/platform.test.mjs && node test/host.test.mjs"
   },
   "exports": {
     ".": "./index.js",
