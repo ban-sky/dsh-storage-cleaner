@@ -28,7 +28,8 @@
     "icon.svg",
     "LICENSE",
     "README.md",
-    "INSTALL.zh-CN.md"
+    "INSTALL.zh-CN.md",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
