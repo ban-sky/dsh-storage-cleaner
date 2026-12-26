@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Storage Cleanup",
+    "description": "Clean rebuildable DSH and developer caches, stale temporary files, and old logs from Settings to free disk space."
+  }
+}

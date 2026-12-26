@@ -1,0 +1,56 @@
+{
+  "name": "dsh-storage-cleaner",
+  "version": "0.2.0-rc.1",
+  "private": true,
+  "description": "Clean rebuildable DSH caches, developer caches, and stale temporary files from DSH Settings on Windows, macOS, and Linux.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ban-sky/dsh-storage-cleaner.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node test/platform.test.mjs && node test/host.test.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md",
+    "INSTALL.zh-CN.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    },
+    "manifestVersion": 1
+  },
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "storage",
+    "cache",
+    "cleanup"
+  ]
+}
